@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/product-card";
 import { CmsLink, ICONS } from "@/components/cms";
+import Link from "next/link";
 import { JsonLd } from "@/components/json-ld";
 import { faqLd, organizationLd, pageMetadata, websiteLd } from "@/lib/seo";
 import { getBranding, getHomeContent, getSiteInfo } from "@/lib/site-content";
@@ -115,6 +116,12 @@ export default async function Home() {
                 </div>
               );
             })}
+          </div>
+          <div className="mt-8 text-center">
+            <Link href="/how-to-order" className="inline-flex items-center gap-1.5 rounded-full border px-5 py-2 text-sm font-semibold text-foreground hover:border-primary hover:text-primary">
+              See how to order, step by step
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
           </div>
         </section>
       )}

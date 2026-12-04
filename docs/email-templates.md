@@ -31,6 +31,7 @@ without it emails show a text header instead.
 
 | id | Sent when | Variables |
 |---|---|---|
+| `welcome` | A new account is created (account-related; explains how to order, start to finish) | `customer_name`; the built-in **How to order** link renders as a button (and a plain link in the text version), pointing at `/how-to-order` |
 | `placed` | Order placed (before paying) | `customer_name`, `order_number`, `total` |
 | `payment_verified` | Payment verified → order `paid` | `customer_name`, `order_number` |
 | `payment_rejected` | Reference rejected (order stays unpaid; the reason is included) | `customer_name`, `order_number`, `reason` |
@@ -38,7 +39,8 @@ without it emails show a text header instead.
 
 Adding a new email to the shop means: add it to `EMAIL_TEMPLATES` in lib/email-templates.ts (default wording + its
 variables with samples) and send it with `sendOrderEmail(to, id, vars)` — it is then automatically editable in the
-admin UI.
+admin UI. A template may also carry a built-in `cta` (label + path): the designed email shows it as a button and the
+text version as a plain link, resolved against the public origin (`src/lib/seo.ts`).
 
 The **Header & footer** panel at the top of the editor edits the two shared lines; they apply to every template at
 once (a per-template restore keeps them; restore-all clears them too).

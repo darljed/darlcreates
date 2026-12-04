@@ -18,7 +18,9 @@ const assert = (n: string, c: boolean, extra = "") => { if (!c) { failures++; co
   const s = await import("../src/db/schema");
 
   console.log("registry");
-  assert("four templates in the order emails go out", t.EMAIL_TEMPLATES.map((x) => x.id).join() === "placed,payment_verified,payment_rejected,shipped" && t.EMAIL_TEMPLATES.length === 4);
+  assert("five templates, welcome first (an account is made before any order)", t.EMAIL_TEMPLATES.map((x) => x.id).join() === "welcome,placed,payment_verified,payment_rejected,shipped" && t.EMAIL_TEMPLATES.length === 5);
+  assert("only the welcome email carries a built-in link", t.EMAIL_TEMPLATES.filter((x) => x.cta).length === 1 && t.templateById("welcome").cta?.path === "/how-to-order");
+  assert("the welcome email explains how to order", t.templateById("welcome").defaultBody.includes("GCash") && t.templateById("welcome").defaultBody.includes("reference"));
   for (const def of t.EMAIL_TEMPLATES) {
     const whole = `${def.defaultSubject}\n${def.defaultBody}`;
     assert(`"${def.label}" default has no banned wording`, t.bannedWordInEmail(whole) === null, t.bannedWordInEmail(whole) ?? "");
@@ -35,18 +37,19 @@ const assert = (n: string, c: boolean, extra = "") => { if (!c) { failures++; co
   assert("unknown tokens are removed so a typo never reaches the customer", t.renderTemplate({ subject: "A", body: "B {{nope}} C {{order_number}}" }, { order_number: "X-1" }).body === "B C X-1", t.renderTemplate({ subject: "A", body: "B {{nope}} C {{order_number}}" }, { order_number: "X-1" }).body);
   const multi = t.renderTemplate({ subject: "s", body: "a\n\n\n\nb\n c  " }, {});
   assert("blank runs collapse and no space sits before a line break", multi.body === "a\n\nb\n c", JSON.stringify(multi.body));
-  const shipped = t.renderTemplate({ subject: t.EMAIL_TEMPLATES[3].defaultSubject, body: t.EMAIL_TEMPLATES[3].defaultBody }, { customer_name: "Jo", order_number: "O-1", carrier: "LBC", tracking: "TR-9" });
+  const shippedDef = t.templateById("shipped");
+  const shipped = t.renderTemplate({ subject: shippedDef.defaultSubject, body: shippedDef.defaultBody }, { customer_name: "Jo", order_number: "O-1", carrier: "LBC", tracking: "TR-9" });
   assert("the shipped email carries the carrier and tracking", shipped.subject.includes("O-1") && shipped.body.includes("LBC") && shipped.body.includes("TR-9"));
 
   console.log("the saved document");
   const defaults = t.parseEmailTemplates(undefined);
-  assert("no document = the built-ins", defaults.templates.placed.body === t.EMAIL_TEMPLATES[0].defaultBody);
+  assert("no document = the built-ins", defaults.templates.placed.body === t.templateById("placed").defaultBody);
   const over = t.parseEmailTemplates({ templates: { placed: { subject: "Thanks, {{customer_name}}!", body: "Your order {{order_number}} is in." } } });
-  assert("an override merges over the defaults", over.templates.placed.subject.includes("{{customer_name}}") && over.templates.payment_verified.body === t.EMAIL_TEMPLATES[1].defaultBody);
+  assert("an override merges over the defaults", over.templates.placed.subject.includes("{{customer_name}}") && over.templates.payment_verified.body === t.templateById("payment_verified").defaultBody);
   const badEntry = t.parseEmailTemplates({ templates: { shipped: { subject: "", body: "" } } });
-  assert("an empty override falls back to the default on load", badEntry.templates.shipped.body === t.EMAIL_TEMPLATES[3].defaultBody);
+  assert("an empty override falls back to the default on load", badEntry.templates.shipped.body === t.templateById("shipped").defaultBody);
   const unknown = t.parseEmailTemplates({ templates: { madeup: { subject: "a", body: "b" } } });
-  assert("an unknown template id falls back everywhere", Object.keys(unknown.templates).length === 4 && unknown.templates.placed.subject === defaults.templates.placed.subject);
+  assert("an unknown template id falls back everywhere", Object.keys(unknown.templates).length === 5 && unknown.templates.placed.subject === defaults.templates.placed.subject && unknown.templates.welcome.subject === defaults.templates.welcome.subject);
   const wordy = t.parseEmailTemplates({ templates: { placed: { subject: "VAT notice", body: "b" } } });
   assert("a banned word in a stored template falls back on load", wordy.templates.placed.subject === defaults.templates.placed.subject);
 
@@ -72,6 +75,9 @@ const assert = (n: string, c: boolean, extra = "") => { if (!c) { failures++; co
   assert("the design has the brand header, the header line and the footer block", html.includes("Your 3D printing partner") && html.includes("https://x/brand/logo.png") && html.includes("hi@darlcreates.ph") && html.includes("You are getting this because you ordered from"));
   const textOnly = t.renderEmailHtml({ body: "b", layout: t.DEFAULT_EMAIL_LAYOUT, shopName: "Darl Creates", contactLine: "e@x.ph", vars: {} });
   assert("no logo falls back to the shop name as text; an empty header line is left out", textOnly.includes("<img") === false && textOnly.includes("Darl Creates") && !textOnly.includes("margin:6px 0 0"));
+  const withCta = t.renderEmailHtml({ body: "b", layout: t.DEFAULT_EMAIL_LAYOUT, shopName: "Darl Creates", contactLine: "e@x.ph", cta: { label: "How to order", url: "https://x.ph/how-to-order" }, vars: {} });
+  assert("the built-in link renders as a labelled button once, and only when given", withCta.split("https://x.ph/how-to-order").length === 2 && withCta.includes("How to order"));
+  assert("no cta means no button", !t.renderEmailHtml({ body: "b", layout: t.DEFAULT_EMAIL_LAYOUT, shopName: "S", contactLine: "e", vars: {} }).includes("<a href"));
   const layoutWordy = t.parseEmailTemplates({ templates: {}, layout: { header: "mention VAT here", footer: "" } });
   assert("a banned word in the stored header falls back on load", layoutWordy.layout.header === "");
   assert("build refuses banned wording in the header or footer", (() => {

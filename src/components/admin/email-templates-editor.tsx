@@ -152,8 +152,9 @@ function TemplatePanel({ def, edit, layout, busy, pending, onEdit, onTest, onRes
     layout,
     shopName: "Darl Creates",
     contactLine: "darljedmatundan@gmail.com · Philippines",
-    // in the browser the relative path works; in the sent email it is resolved to an absolute one by EMAIL_PUBLIC_URL
+    // in the browser the relative paths work; in the sent email they are resolved against the public origin
     logoUrl: "/brand/logo-horizontal.png",
+    cta: def.cta ? { label: def.cta.label, url: def.cta.path } : null,
     vars: sampleVars(def),
   });
   const dirty = edit.subject !== def.defaultSubject || edit.body !== def.defaultBody;

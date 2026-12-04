@@ -10,6 +10,7 @@ import nodemailer, { type Transporter } from "nodemailer";
  */
 import { BUSINESS } from "./business";
 import { loadBranding, loadEmailTemplates, loadSiteInfo } from "./site-content-store";
+import { absoluteUrl } from "./seo";
 import { renderEmailHtml, renderTemplate, templateById, type TemplateId } from "./email-templates";
 
 const host = process.env.SMTP_HOST;
@@ -51,10 +52,9 @@ async function emailIdentity(): Promise<{ shopName: string; contactLine: string;
   const [info, brand] = await Promise.all([loadSiteInfo(), loadBranding()]);
   const s = info.store;
   const contact = [s.email || BUSINESS.contactEmail, s.phone, s.address].filter(Boolean).join(" · ");
-  // the logo must be an absolute URL to survive the customer's inbox; EMAIL_PUBLIC_URL enables it (configuration.md)
-  const base = process.env.EMAIL_PUBLIC_URL?.replace(/\/+$/, "");
-  const src = brand.logos.horizontal ? `/api/files/${brand.logos.horizontal.key}` : "/brand/logo-horizontal.png";
-  return { shopName: s.name || BUSINESS.name, contactLine: contact || BUSINESS.contactEmail, logoUrl: base ? `${base}${src}` : null };
+  // the logo must be absolute (siteUrl is the public origin, BETTER_AUTH_URL) to survive the customer's inbox
+  const src = brand.logos.horizontal ? "/api/files/" + brand.logos.horizontal.key : "/brand/logo-horizontal.png";
+  return { shopName: s.name || BUSINESS.name, contactLine: contact || BUSINESS.contactEmail, logoUrl: absoluteUrl(src) };
 }
 
 /**
@@ -68,6 +68,9 @@ export async function sendOrderEmail(to: string | null | undefined, id: Template
   const def = templateById(id);
   const saved = doc.templates[id];
   const t = renderTemplate(saved ?? { subject: def.defaultSubject, body: def.defaultBody }, vars);
-  const html = renderEmailHtml({ body: t.body, layout: doc.layout, ...identity, vars });
-  await sendEmail(to, t.subject, t.body, html);
+  // a template's built-in link (the welcome email's How-to-order button) is resolved against the public origin
+  const cta = def.cta ? { label: def.cta.label, url: absoluteUrl(def.cta.path) } : null;
+  const html = renderEmailHtml({ body: t.body, layout: doc.layout, ...identity, cta, vars });
+  const text = cta ? `${t.body}\n\n${cta.label}: ${cta.url}` : t.body;
+  await sendEmail(to, t.subject, text, html);
 }

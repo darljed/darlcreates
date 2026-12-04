@@ -24,6 +24,7 @@ Three surfaces share one root layout (`layout.tsx`: fonts, `<Toaster>`, metadata
 | `/shipping` | The shipping rates: how the fee works, the rate table, provinces per zone, a "check your fee" box |
 | `/sign-in` | Google sign-in card |
 | `/consent` | Privacy-consent screen shown until the current version is accepted |
+| `/how-to-order` | The public four-step ordering guide (customise, checkout, GCash reference, print & ship); static, linked from the landing page and footer |
 | `/privacy`, `/terms` | Owner-editable legal pages from the CMS |
 
 ### Customer area `(portal)` (signed-in; `layout.tsx` runs `requireUser()` and wraps in `InsetShell`, comfortable density)

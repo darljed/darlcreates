@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-export type TemplateId = "placed" | "payment_verified" | "payment_rejected" | "shipped";
+
 
 export type TemplateVar = { name: string; sample: string };
 
@@ -19,9 +19,21 @@ export type TemplateDef = {
   vars: TemplateVar[];
   defaultSubject: string;
   defaultBody: string;
+  /** Optional built-in link shown as a button in the designed email (the absolute URL is resolved at send time). */
+  cta?: { label: string; path: string };
 };
 
 export const EMAIL_TEMPLATES: TemplateDef[] = [
+  {
+    id: "welcome",
+    label: "Welcome",
+    sent: "When a new account is created — how to order, start to finish.",
+    vars: [{ name: "customer_name", sample: "Maria" }],
+    /** The designed email adds this link as a button, and the text version as a plain link (lib/email.ts). */
+    cta: { label: "How to order", path: "/how-to-order" },
+    defaultSubject: "Welcome to Darl Creates",
+    defaultBody: "Hi {{customer_name}},\n\nWelcome! Here is how to order, start to finish:\n\n1. Pick a product in the shop and make it yours — colours, text, size — the price updates live.\n2. Check out with your delivery address; the shipping fee shows before you pay anything.\n3. Pay via GCash, then submit your reference number on your order page.\n4. We verify the payment, print it, and ship it with a tracking number you can follow.\n\nYou can watch every step of your orders any time under My Orders. Questions? Just reply to this email.\n\n— Darl Creates",
+  },
   {
     id: "placed",
     label: "Order received",
@@ -180,7 +192,7 @@ export function escapeHtml(s: string): string {
  * rows). Inline styles only — email clients ignore style sheets — and every dynamic string is escaped first, so the
  * result is safe to hand to an email client as plain markup.
  */
-export function renderEmailHtml(o: { body: string; layout: EmailLayout; shopName: string; contactLine: string; logoUrl?: string | null; vars: Record<string, string> }): string {
+export function renderEmailHtml(o: { body: string; layout: EmailLayout; shopName: string; contactLine: string; logoUrl?: string | null; cta?: { label: string; url: string } | null; vars: Record<string, string> }): string {
   const plain = renderTemplate({ subject: "", body: o.body }, o.vars).body;
   const body = escapeHtml(plain).replace(/\n/g, "<br />");
   const headerLines = o.layout.header.trim()
@@ -189,13 +201,16 @@ export function renderEmailHtml(o: { body: string; layout: EmailLayout; shopName
   const brand = o.logoUrl
     ? `<img src="${escapeHtml(o.logoUrl)}" alt="${escapeHtml(o.shopName)}" style="display:block;max-height:44px" />`
     : `<span style="color:${PALETTE.primary};font-size:21px;font-weight:800;letter-spacing:-0.01em">${escapeHtml(o.shopName)}</span>`;
+  const button = o.cta?.url
+    ? `<p style="margin:18px 0 4px"><a href="${escapeHtml(o.cta.url)}" style="display:inline-block;background:${PALETTE.primary};color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:10px 24px;border-radius:999px">${escapeHtml(o.cta.label)}</a></p>`
+    : "";
   const footerText = o.layout.footer.trim() ? `<p style="margin:0 0 8px;color:${PALETTE.ink};font-size:13px">${escapeHtml(o.layout.footer.trim())}</p>` : "";
   return [
     `<div style="background:${PALETTE.page};padding:24px 12px;font-family:${SANS}">`,
     `<div style="max-width:560px;margin:0 auto;background:${PALETTE.card};border:1px solid ${PALETTE.border};border-radius:14px;overflow:hidden">`,
     `<div style="height:6px;background:${PALETTE.primary}"></div>`,
     `<div style="padding:18px 24px 16px">${brand}${headerLines}</div>`,
-    `<div style="padding:4px 24px 24px;color:${PALETTE.ink};font-size:14px;line-height:1.65">${body}</div>`,
+    `<div style="padding:4px 24px 24px;color:${PALETTE.ink};font-size:14px;line-height:1.65">${body}${button}</div>`,
     `<div style="padding:14px 24px 16px;background:${PALETTE.tint}">`,
     footerText,
     `<p style="margin:0;color:${PALETTE.muted};font-size:12px;line-height:1.5">${escapeHtml(o.contactLine)}<br />You are getting this because you ordered from ${escapeHtml(o.shopName)}.</p>`,
@@ -214,3 +229,4 @@ const BANNED = new RegExp(`\\b(${["ta" + "x\\w*", "va" + "t", "bi" + "r", "dt" +
 export function bannedWordInEmail(text: string): string | null {
   return BANNED.exec(text)?.[0] ?? null;
 }
+export type TemplateId = "welcome" | "placed" | "payment_verified" | "payment_rejected" | "shipped";
