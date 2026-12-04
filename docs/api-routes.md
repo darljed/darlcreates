@@ -143,9 +143,11 @@ Last updated: 2026-11-22
 | `listModelsAction`, `listImageModelsAction`, `savePrefsAction`, `testConnectionAction` | same | The provider's text models, OpenRouter's image models, the chosen writing / agent / image models, a one-token test call |
 | `studioSendAction` | `(admin)/admin/ai/actions.ts` | One chat message: finds the chat (`draftId`), or a product's one chat (`productId`), or starts a chat for a new product; checks and attaches the files (photos; a 3D file only before the product exists), saves the message, runs the assistant (`propose_listing`, `make_mockup`, and once the product exists `get_product` plus the option tools, always on the chat's product). Returns the draft snapshot (with its proposal cards) even on failure |
 | `studioSnapshotAction` | same | The draft as it is now, after a card was approved or rejected |
+| `studioBriefAction` | Start a product from the brief form: creates the draft with the structured brief and the owner's first message (photos attached, checked), then runs the listing pass (`runStudio` in brief mode). The mockups are separate steps (`studioMockupAction`), so the browser shows progress after each one |
 | `removeImageAction` | same | Delete one picture from the chat: a mockup or an uploaded photo (from storage, the photo list and the chat). A picture already added to the product is refused |
 | `saveDraftAction`, `discardDraftAction` | same | Save the owner's edits to the listing and price; discard deletes the draft's files |
 | `applyDraftAction` | same | New product: creates it unpublished via `createProductAction` (with tags), `attachModelAction`, `addPhotoAction`; the chat stays open on the product. Existing product: `updateProductAction` with the proposed listing (status and weight kept; empty price keeps the current one) and `addPhotoAction` for ticked pictures not added before. Claims the chat while it runs. Applied chat mockups get `ai_images` gallery rows, so the product has one history of its generated pictures |
+| `studioMockupAction` | One mockup as its own step of "Build the package": photos come from the draft, the picture is recorded with its own chat line, the fresh snapshot comes back |
 
 ## Image gallery Server Actions (admin only; `(admin)/admin/ai/image-actions.ts`)
 | Action | Notes |

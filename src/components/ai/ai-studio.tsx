@@ -2,10 +2,10 @@
 /* eslint-disable @next/next/no-img-element */
 
 /**
- * Admin → Product studio: ONE chat per product with a product partner. It writes the listing (copy, tags, price), makes
- * mockups from the real photos with the image model picked in the message box, and, once the product exists, proposes its
- * ready-made designs and options as cards to approve. The right side is the review panel: the listing and pictures (applied
- * with "Create product" / "Apply to product") and, for an existing product, its designs with a 3D preview.
+ * Admin → Product studio. A new product starts from a BRIEF (name, description, photos): one button builds the whole
+ * marketing package — the listing, then the three mockups step by step (cover, studio, lifestyle) — and the owner
+ * reviews it as a storefront-style posting preview while the chat stays live for refinements. An existing product keeps
+ * the chat plus the review tabs (listing & pictures, AI images). Everything is a draft until "Create product" / "Apply".
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,12 +25,15 @@ import { uploadToS3 } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
 import { partColorsFor, wholeModelColor } from "@/lib/part-colors";
 import { MAX_IMAGES_PER_DRAFT, MAX_PHOTOS_PER_DRAFT, type ProductCopy } from "@/lib/ai/draft-types";
+import { BRIEF_MOCKUP_PLAN } from "@/lib/ai/brief";
 import type { ConfigSelection, ProductOptionInput } from "@/lib/pricing";
 import type { ModelInfo } from "@/lib/ai/providers";
 import type { ProposalView, Snapshot } from "@/lib/ai/studio";
 import type { GalleryImage } from "@/lib/ai/image-studio";
 import { ImageGalleryPanel } from "@/components/ai/image-gallery";
-import { applyDraftAction, discardDraftAction, removeImageAction, saveDraftAction, studioSendAction, studioSnapshotAction } from "@/app/(admin)/admin/ai/actions";
+import { BriefForm } from "@/components/ai/brief-form";
+import { PostingPreview, type PreviewImage } from "@/components/ai/posting-preview";
+import { applyDraftAction, discardDraftAction, removeImageAction, saveDraftAction, studioBriefAction, studioMockupAction, studioSendAction, studioSnapshotAction } from "@/app/(admin)/admin/ai/actions";
 import { approveProposalAction, rejectProposalAction } from "@/app/(admin)/admin/agent/actions";
 import { useConfirm } from "@/components/confirm-provider";
 
@@ -47,25 +50,23 @@ export type StudioProduct = {
 };
 
 const emptyCopy: ProductCopy = { name: "", tagline: "", description: "", highlights: [], tags: [], category: "general", seoTitle: "", metaDescription: "" };
-const IDEAS_NEW = ["Write the product listing", "Make a clean hero mockup", "Make a lifestyle mockup on a desk", "What should this sell for?"];
 const IDEAS_PRODUCT = ["Suggest 4 ready-made designs that look good together", "Let customers choose a design or their own colours", "Is the price healthy for its cost?", "Improve the listing", "Make a lifestyle mockup"];
+const IDEAS_NEW = ["Make 2 more lifestyle shots", "Suggest 3 colour designs", "Write the meta description", "Is the price healthy?"];
 const shortModel = (id: string) => id.split("/").pop() ?? id;
 const keysOf = (s: Snapshot | null) => (s ? [...s.payload.images.map((i) => i.key), ...s.payload.photoKeys] : []);
 
-export function AiStudio({ current, productId, product, products, ready, imageModels, defaultImageModel, chatModel, gallery, realPhotoCount: realPhotos }: {
+export function AiStudio({ current, productId, product, products, ready, imageModels, defaultImageModel, chatModel, gallery, realPhotoCount: realPhotos, shopName }: {
   current: Snapshot | null;
-  /** The product this chat is for (an existing product with no chat yet has `current` null). */
   productId: string | null;
   product: StudioProduct | null;
   products: { id: string; name: string }[];
   ready: Ready;
   imageModels: ModelInfo[];
   defaultImageModel: string;
-  /** The model that runs the chat ("OpenRouter / google/…"), or null when none is chosen. */
   chatModel: string | null;
-  /** The right-hand "AI images" tab: this product's generated pictures and how many real photos the generator uses. */
   gallery: GalleryImage[];
   realPhotoCount: number;
+  shopName: string;
 }) {
   const router = useRouter();
   const [snap, setSnap] = useState<Snapshot | null>(current);
@@ -79,8 +80,8 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
   const [busy, setBusy] = useState<string | null>(null);
   const [cardBusy, setCardBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  /** What the right-hand review column shows: the listing and pictures, or the product's generated pictures. */
-  const [rightTab, setRightTab] = useState<"proposal" | "images">("proposal");
+  const [building, setBuilding] = useState(false);
+  const [rightTab, setRightTab] = useState<"proposal" | "designs" | "images">("proposal");
   const photoInput = useRef<HTMLInputElement>(null);
   const modelInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -134,6 +135,34 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Something went wrong");
     } finally { setBusy(null); }
+  }
+
+  /**
+   * The brief flow: create the draft from the form (the listing pass runs server-side), then make the three mockups one
+   * by one so the checklist moves after each picture. Every step returns the fresh snapshot.
+   */
+  async function startBrief(b: { name: string; description: string; category: string; imageModel: string; photoFiles: File[] }) {
+    setBuilding(true);
+    setImageModel(b.imageModel);
+    try {
+      const photoKeys: string[] = [];
+      for (const f of b.photoFiles) photoKeys.push(await uploadToS3("photo", f));
+      const r = await studioBriefAction({ name: b.name, description: b.description, category: b.category, photoKeys, imageModel: b.imageModel });
+      if (!r.ok) { toast.error(r.error); if (r.snapshot) apply(r.snapshot); return; }
+      apply(r.snapshot);
+      const failures: string[] = [];
+      for (const step of BRIEF_MOCKUP_PLAN) {
+        const m = await studioMockupAction({ draftId: r.draftId, scene: step.scene, imageModel: b.imageModel });
+        if (m.snapshot) apply(m.snapshot);
+        if (!m.ok) failures.push(`${step.label}: ${m.error}`);
+      }
+      if (failures.length) toast.warning(`Package ready, but some pictures failed: ${failures.join("; ")}`, { duration: 15000 });
+      else toast.success("Package ready — review the posting on the left, refine it in the chat.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setBuilding(false);
+    }
   }
 
   async function decide(p: ProposalView, approve: boolean) {
@@ -211,6 +240,188 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
     </div>
   );
 
+  // ---- shared pieces -------------------------------------------------------------------------------------------------
+
+  const chatPanel = (
+    <Panel title={product ? `Chat about ${product.name}` : "Chat — refine anything"} description={product ? "Listing, pictures, price, ready-made designs and options. Changes to the product wait for your approval." : "Ask for any change — the posting preview updates as the chat answers."}>
+      <div className="space-y-3">
+        {!ready.copy && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">No writing model chosen yet. <Link className="underline" href="/admin/ai/settings">Open AI settings</Link> first.</p>}
+
+        <div ref={log} className="max-h-[60vh] min-h-64 space-y-3 overflow-y-auto rounded-md border bg-muted/20 p-3" aria-live="polite">
+          {turns.length === 0 && !busy && (
+            <div className="space-y-2 text-sm text-muted-foreground">
+              <p>{product ? "Ask anything about this product, for example:" : "Ask for any change, for example:"}</p>
+              <div className="flex flex-wrap gap-2">{(product ? IDEAS_PRODUCT : IDEAS_NEW).map((i) => <button key={i} type="button" className="rounded-full border bg-background px-3 py-1 text-xs text-foreground hover:bg-muted" onClick={() => { setText(i); box.current?.focus(); }}>{i}</button>)}</div>
+            </div>
+          )}
+          {turns.map((t, i) => (
+            <div key={i} className={t.role === "user" ? "flex justify-end" : "flex justify-start"}>
+              <div className={`max-w-[88%] space-y-2 rounded-lg px-3 py-2 text-sm ${t.role === "user" ? "bg-primary text-primary-foreground" : "border bg-background"}`}>
+                {t.text && <p className="whitespace-pre-wrap">{t.text}</p>}
+                {t.model && <p className="inline-flex items-center gap-1 rounded bg-black/10 px-1.5 py-0.5 font-mono text-xs"><Box className="size-3" />{payload?.facts && t.model === payload.modelKey ? payload.facts.fileName : t.model.split("/").pop()}</p>}
+                {t.photos.length > 0 && <div className="flex flex-wrap gap-1.5">{t.photos.map((k) => urls[k] && <img key={k} src={urls[k]} alt="Attached photo" className="size-16 rounded object-cover" />)}</div>}
+                {t.images.some((k) => aiKeys.includes(k)) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {t.images.filter((k) => aiKeys.includes(k)).map((k) => {
+                      const m = payload?.images.find((x) => x.key === k);
+                      return (
+                        <figure key={k} className="space-y-1">
+                          <a href={urls[k]} target="_blank" rel="noreferrer"><img src={urls[k]} alt={`Mockup by ${m?.model || "AI"}`} className="aspect-square w-full rounded object-cover" /></a>
+                          <figcaption className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+                            <span className="truncate" title={m?.model}>{m?.model ? shortModel(m.model) : "AI"}</span>
+                            {attached.has(k) ? <span className="text-green-700">on product</span> : <label className="flex items-center gap-1 text-foreground"><input type="checkbox" checked={chosen.has(k)} onChange={() => toggle(k)} />use</label>}
+                          </figcaption>
+                        </figure>
+                      );
+                    })}
+                  </div>
+                )}
+                {t.proposals.map((id) => snap?.proposals[id]).filter((p): p is ProposalView => Boolean(p)).map(card)}
+              </div>
+            </div>
+          ))}
+          {busy === "send" && <div className="flex justify-start"><div className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Working on it… mockups can take up to a minute.</div></div>}
+        </div>
+        {waiting.length > 1 && <Button size="sm" variant="outline" disabled={cardBusy !== null} onClick={approveAll}><Check className="mr-1.5 size-4" />Approve all {waiting.length} changes</Button>}
+
+        {(photoFiles.length > 0 || modelFile) && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            {photoFiles.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><ImagePlus className="size-3" />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPhotoFiles((l) => l.filter((_, j) => j !== i))}><X className="size-3" /></button></span>)}
+            {modelFile && <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><Box className="size-3" />{modelFile.name}<button type="button" aria-label="Remove the 3D file" onClick={() => setModelFile(null)}><X className="size-3" /></button></span>}
+          </div>
+        )}
+        <div className="space-y-2 rounded-md border p-2">
+          <Textarea ref={box} rows={2} maxLength={4000} value={text} disabled={busy !== null} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} placeholder="Ask for any change… (Enter sends, Shift+Enter adds a line)" aria-label="Message" className="border-0 shadow-none focus-visible:ring-0" />
+          <div className="flex flex-wrap items-center gap-2">
+            <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); /* read now: the updater below runs later, after the input is cleared */ setPhotoFiles((l) => [...l, ...picked].slice(0, Math.max(0, MAX_PHOTOS_PER_DRAFT - (payload?.photoKeys.length ?? 0)))); e.target.value = ""; }} />
+            <input ref={modelInput} type="file" accept=".stl,.3mf" className="hidden" onChange={(e) => { setModelFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+            <Button type="button" variant="outline" size="icon" aria-label="Attach photos" title={`Attach photos of the real print (${photoCount}/${MAX_PHOTOS_PER_DRAFT})`} disabled={busy !== null || photoCount >= MAX_PHOTOS_PER_DRAFT} onClick={() => photoInput.current?.click()}><ImagePlus className="size-4" /></Button>
+            {!linked && <Button type="button" variant="outline" size="icon" aria-label="Attach a 3D file" title="Attach a 3MF or STL" disabled={busy !== null} onClick={() => modelInput.current?.click()}><Box className="size-4" /></Button>}
+            <select aria-label="Image model for mockups" title="The image model for the mockups in this message. Switch it and ask again to compare models." className={selectClass + " h-9 w-auto max-w-64 flex-1"} value={imageModel} disabled={busy !== null} onChange={(e) => setImageModel(e.target.value)}>
+              {!imageModels.some((m) => m.id === imageModel) && <option value={imageModel}>{imageModel}{imageModel === defaultImageModel ? " (default)" : ""}</option>}
+              {imageModels.filter((m) => m.vision).map((m) => <option key={m.id} value={m.id}>{m.name}{m.id === defaultImageModel ? " (default)" : ""}{m.note ? ` · ${m.note}` : ""}</option>)}
+            </select>
+            <Button type="button" className="ml-auto" onClick={() => send()} disabled={busy !== null || !ready.copy || (!text.trim() && !photoFiles.length && !modelFile)}>{busy === "send" ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Send className="mr-2 size-4" />}Send</Button>
+          </div>
+          {imageInfo && !imageInfo.vision && <p className="text-xs text-destructive">This image model cannot take your photo, so it cannot redraw your product.</p>}
+          {!ready.imagesKey && <p className="text-xs text-destructive">Mockups need an OpenRouter key in <Link className="underline" href="/admin/ai/settings">AI settings</Link>.</p>}
+        </div>
+        <p className="text-xs text-muted-foreground">Mockups are redrawn from your real photos with the image model in the message box; each one is labelled with its model, so you can switch and compare. {linked ? "The 3D file is changed in the product editor." : "The assistant cannot see inside a 3D file; it knows its size and colours."}</p>
+      </div>
+    </Panel>
+  );
+
+  const listingEditor = (
+    <Panel title={product ? "Listing changes" : "Listing details"} description={product ? "A new listing the assistant proposed for this product. Edit anything, then apply it below." : "Every field is editable — or tell the chat what to change."}>
+      {!hasCopy ? <p className="text-sm text-muted-foreground">{product ? "No listing change proposed. Ask the assistant to improve the listing." : "The listing the studio writes from your brief shows here, editable."}</p> : (
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1"><Label htmlFor="n">Name</Label><Input id="n" maxLength={80} value={copy.name} onChange={(e) => setCopy({ ...copy, name: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="t">Tagline</Label><Input id="t" maxLength={140} value={copy.tagline} onChange={(e) => setCopy({ ...copy, tagline: e.target.value })} /></div>
+          </div>
+          <div className="space-y-1"><Label htmlFor="d">Description</Label><Textarea id="d" rows={6} maxLength={1500} value={copy.description} onChange={(e) => setCopy({ ...copy, description: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="h">Highlights (one per line)</Label><Textarea id="h" rows={4} defaultValue={copy.highlights.join("\n")} key={`h-${JSON.stringify(payload?.copy?.highlights)}`} onChange={(e) => setList("highlights")(e.target.value)} /></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1"><Label htmlFor="c">Category</Label><Input id="c" maxLength={40} value={copy.category} onChange={(e) => setCopy({ ...copy, category: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="tg">Tags (comma separated)</Label><Input id="tg" defaultValue={copy.tags.join(", ")} key={`tg-${JSON.stringify(payload?.copy?.tags)}`} onChange={(e) => setList("tags")(e.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="st">SEO title</Label><Input id="st" maxLength={70} value={copy.seoTitle} onChange={(e) => setCopy({ ...copy, seoTitle: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="md">Meta description</Label><Input id="md" maxLength={170} value={copy.metaDescription} onChange={(e) => setCopy({ ...copy, metaDescription: e.target.value })} /></div>
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+
+  const picturesPanel = (
+    <Panel title="Pictures" description={`Your real photos and the AI mockups. Tick what goes on the product. Keep at least one real photo. Up to ${MAX_IMAGES_PER_DRAFT} mockups per chat.`}>
+      {allKeys.length === 0 ? <p className="text-sm text-muted-foreground">Nothing yet. Attach photos in the chat.</p> : (
+        <div className="space-y-2">
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {allKeys.map((k) => {
+              const m = payload?.images.find((i) => i.key === k);
+              const on = attached.has(k);
+              return (
+                <li key={k} className="space-y-1 rounded-md border p-1.5">
+                  <a href={urls[k]} target="_blank" rel="noreferrer"><img src={urls[k]} alt={m ? "AI mockup" : "Real photo"} className="aspect-square w-full rounded object-cover" /></a>
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    {on ? <span className="truncate text-green-700">on product</span> : <label className="flex min-w-0 items-center gap-1"><input type="checkbox" checked={chosen.has(k)} onChange={() => toggle(k)} /><span className="truncate" title={m?.model}>{m ? shortModel(m.model) || "AI" : "Real"}</span></label>}
+                    {!on && <button type="button" aria-label={m ? "Delete mockup" : "Delete photo"} title={m ? "Delete this mockup" : "Delete this photo"} className="text-muted-foreground hover:text-destructive" disabled={busy !== null} onClick={() => removeImg(k)}>{busy === `rm-${k}` ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}</button>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {!linked && !allKeys.some((k) => chosen.has(k) && !aiKeys.includes(k)) && <p className="text-xs text-amber-700">No real photo is ticked. Keep at least one so buyers see the actual print.</p>}
+        </div>
+      )}
+    </Panel>
+  );
+
+  const publishPanel = (
+    <Panel title={linked ? "Apply to the product" : "Create the product"} description={linked ? "Updates the listing (if one is proposed) and adds the ticked pictures. Designs and options are approved on their cards in the chat." : "Creates the product unpublished, with the 3D file (its colour parts are detected) and the ticked pictures. The chat then continues with designs and options."}>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1"><Label htmlFor="p">Price (₱)</Label><Input id="p" inputMode="decimal" className="w-32" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={linked ? "unchanged" : "e.g. 249"} /></div>
+        <Button variant="outline" onClick={save} disabled={busy !== null || !hasCopy || !dirty}>Save edits</Button>
+        <Button onClick={applyIt} disabled={busy !== null || !snap || (linked ? !hasCopy && newPictures.length === 0 : !hasCopy || !price.trim())}>
+          {busy === "apply" ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Check className="mr-2 size-4" />}{linked ? "Apply to product" : "Create product"}
+        </Button>
+        {snap && <Button variant="ghost" onClick={discard} disabled={busy !== null}><Trash2 className="mr-2 size-4" />{linked ? "Close chat" : "Discard chat"}</Button>}
+      </div>
+      {!linked && payload && !payload.modelKey && <p className="mt-2 text-xs text-amber-700">No 3D file is attached yet. The product will be created without one (and without designs).</p>}
+    </Panel>
+  );
+
+  // the brief's progress checklist: derived from the draft, so it survives a reload
+  const planSteps = [{ key: "listing", label: "Wrote the listing" }, ...BRIEF_MOCKUP_PLAN.map((p) => ({ key: p.scene, label: `Made the ${p.label.toLowerCase()}` }))];
+  const stepDone = (key: string) => (key === "listing" ? Boolean(payload?.copy) : Boolean(payload?.images.some((i) => i.scene === key)));
+  const nowStep = planSteps.find((s) => !stepDone(s.key));
+  const previewImages: PreviewImage[] = [];
+  for (const i of payload?.images ?? []) previewImages.push({ url: urls[i.key] ?? "", alt: `${i.scene} mockup${i.model ? ` by ${shortModel(i.model)}` : ""}`, kind: "ai", isCover: i.scene === "cover" });
+  for (const k of payload?.photoKeys ?? []) previewImages.push({ url: urls[k] ?? "", alt: "Real photo of the print", kind: "real", isCover: false });
+  const coverAt = previewImages.findIndex((p) => p.isCover);
+  if (coverAt > 0) previewImages.unshift(...previewImages.splice(coverAt, 1));
+
+  const progressStrip = building && (
+    <Panel title={`Building "${(payload?.brief?.name ?? copy.name) || "your product"}"`} description="Nothing is published — this is all a draft until you approve it.">
+      <div className="space-y-1.5">
+        {planSteps.map((s) => (
+          <p key={s.key} className="flex items-center gap-2 text-sm">
+            {stepDone(s.key) ? <Check className="size-4 text-green-700" aria-hidden /> : <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />}
+            <span className={cn(stepDone(s.key) ? "text-foreground" : "text-muted-foreground")}>{s.label}</span>
+          </p>
+        ))}
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.round((planSteps.filter((s) => stepDone(s.key)).length / planSteps.length) * 100)}%` }} />
+        </div>
+        {nowStep && <p className="text-xs text-muted-foreground">Now: {nowStep.label.toLowerCase()}. The chat is already live — messages you send run after the package is done.</p>}
+      </div>
+    </Panel>
+  );
+
+  // ---- the page ------------------------------------------------------------------------------------------------------
+
+  // entry: no product, no draft, nothing building → the brief form is the whole studio
+  if (!linked && !snap && !building) {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="studio-product">Product</Label>
+            <select id="studio-product" className={selectClass + " w-80"} value="" disabled={busy !== null} onChange={(e) => e.target.value && router.push(`/admin/ai?product=${e.target.value}`)}>
+              <option value="">+ A new product</option>
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2 pb-1 text-xs text-muted-foreground">
+            <span>Chat model: <span className="font-mono text-foreground">{chatModel ?? "none chosen"}</span></span>
+            <Button asChild size="sm" variant="outline"><Link href="/admin/ai/settings"><Settings className="mr-1.5 size-3.5" />Change model</Link></Button>
+          </div>
+        </div>
+        <BriefForm imageModels={imageModels} defaultImageModel={defaultImageModel} ready={ready} onStart={startBrief} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -229,181 +440,82 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
         </div>
       </div>
 
+      {/* ---- ONE layout everywhere: the review on the left, the chat on the right. Extra features (the ready-made
+             designs, the AI images gallery) appear in the review column once the product exists. ---- */}
       <div className="grid gap-4 lg:grid-cols-5">
-        {/* ---- chat ---- */}
-        <div className="space-y-2 lg:col-span-3">
-          <Panel title={product ? `Chat about ${product.name}` : "Chat about a new product"} description={product ? "Listing, pictures, price, ready-made designs and options. Changes to the product wait for your approval." : "Attach photos of the real print and the 3MF or STL. It writes the listing and makes mockups; designs and options follow once the product is created."}>
-            <div className="space-y-3">
-              {!ready.copy && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">No writing model chosen yet. <Link className="underline" href="/admin/ai/settings">Open AI settings</Link> first.</p>}
-
-              <div ref={log} className="max-h-[60vh] min-h-64 space-y-3 overflow-y-auto rounded-md border bg-muted/20 p-3" aria-live="polite">
-                {turns.length === 0 && !busy && (
-                  <div className="space-y-2 text-sm text-muted-foreground">
-                    <p>{product ? "Ask anything about this product, for example:" : "Start by attaching your photos and 3D file, or just ask. For example:"}</p>
-                    <div className="flex flex-wrap gap-2">{(product ? IDEAS_PRODUCT : IDEAS_NEW).map((i) => <button key={i} type="button" className="rounded-full border bg-background px-3 py-1 text-xs text-foreground hover:bg-muted" onClick={() => { setText(i); box.current?.focus(); }}>{i}</button>)}</div>
-                  </div>
-                )}
-                {turns.map((t, i) => (
-                  <div key={i} className={t.role === "user" ? "flex justify-end" : "flex justify-start"}>
-                    <div className={`max-w-[88%] space-y-2 rounded-lg px-3 py-2 text-sm ${t.role === "user" ? "bg-primary text-primary-foreground" : "border bg-background"}`}>
-                      {t.text && <p className="whitespace-pre-wrap">{t.text}</p>}
-                      {t.model && <p className="inline-flex items-center gap-1 rounded bg-black/10 px-1.5 py-0.5 font-mono text-xs"><Box className="size-3" />{payload?.facts && t.model === payload.modelKey ? payload.facts.fileName : t.model.split("/").pop()}</p>}
-                      {t.photos.length > 0 && <div className="flex flex-wrap gap-1.5">{t.photos.map((k) => urls[k] && <img key={k} src={urls[k]} alt="Attached photo" className="size-16 rounded object-cover" />)}</div>}
-                      {t.images.some((k) => aiKeys.includes(k)) && (
-                        <div className="grid grid-cols-2 gap-2">
-                          {t.images.filter((k) => aiKeys.includes(k)).map((k) => {
-                            const m = payload?.images.find((x) => x.key === k);
-                            return (
-                              <figure key={k} className="space-y-1">
-                                <a href={urls[k]} target="_blank" rel="noreferrer"><img src={urls[k]} alt={`Mockup by ${m?.model || "AI"}`} className="aspect-square w-full rounded object-cover" /></a>
-                                <figcaption className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
-                                  <span className="truncate" title={m?.model}>{m?.model ? shortModel(m.model) : "AI"}</span>
-                                  {attached.has(k) ? <span className="text-green-700">on product</span> : <label className="flex items-center gap-1 text-foreground"><input type="checkbox" checked={chosen.has(k)} onChange={() => toggle(k)} />use</label>}
-                                </figcaption>
-                              </figure>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {t.proposals.map((id) => snap?.proposals[id]).filter((p): p is ProposalView => Boolean(p)).map(card)}
-                    </div>
-                  </div>
-                ))}
-                {busy === "send" && <div className="flex justify-start"><div className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Working on it… mockups can take up to a minute.</div></div>}
-              </div>
-              {waiting.length > 1 && <Button size="sm" variant="outline" disabled={cardBusy !== null} onClick={approveAll}><Check className="mr-1.5 size-4" />Approve all {waiting.length} changes</Button>}
-
-              {(photoFiles.length > 0 || modelFile) && (
-                <div className="flex flex-wrap gap-2 text-xs">
-                  {photoFiles.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><ImagePlus className="size-3" />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPhotoFiles((l) => l.filter((_, j) => j !== i))}><X className="size-3" /></button></span>)}
-                  {modelFile && <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><Box className="size-3" />{modelFile.name}<button type="button" aria-label="Remove the 3D file" onClick={() => setModelFile(null)}><X className="size-3" /></button></span>}
-                </div>
-              )}
-              <div className="space-y-2 rounded-md border p-2">
-                <Textarea ref={box} rows={2} maxLength={4000} value={text} disabled={busy !== null} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} placeholder="Ask for the listing, a mockup, designs, a price check… (Enter sends, Shift+Enter adds a line)" aria-label="Message" className="border-0 shadow-none focus-visible:ring-0" />
-                <div className="flex flex-wrap items-center gap-2">
-                  <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); /* read now: the updater below runs later, after the input is cleared */ setPhotoFiles((l) => [...l, ...picked].slice(0, Math.max(0, MAX_PHOTOS_PER_DRAFT - (payload?.photoKeys.length ?? 0)))); e.target.value = ""; }} />
-                  <input ref={modelInput} type="file" accept=".stl,.3mf" className="hidden" onChange={(e) => { setModelFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-                  <Button type="button" variant="outline" size="icon" aria-label="Attach photos" title={`Attach photos of the real print (${photoCount}/${MAX_PHOTOS_PER_DRAFT})`} disabled={busy !== null || photoCount >= MAX_PHOTOS_PER_DRAFT} onClick={() => photoInput.current?.click()}><ImagePlus className="size-4" /></Button>
-                  {!linked && <Button type="button" variant="outline" size="icon" aria-label="Attach a 3D file" title="Attach a 3MF or STL" disabled={busy !== null} onClick={() => modelInput.current?.click()}><Box className="size-4" /></Button>}
-                  <select aria-label="Image model for mockups" title="The image model for the mockups in this message. Switch it and ask again to compare models." className={selectClass + " h-9 w-auto max-w-64 flex-1"} value={imageModel} disabled={busy !== null} onChange={(e) => setImageModel(e.target.value)}>
-                    {!imageModels.some((m) => m.id === imageModel) && <option value={imageModel}>{imageModel}{imageModel === defaultImageModel ? " (default)" : ""}</option>}
-                    {imageModels.filter((m) => m.vision).map((m) => <option key={m.id} value={m.id}>{m.name}{m.id === defaultImageModel ? " (default)" : ""}{m.note ? ` · ${m.note}` : ""}</option>)}
-                  </select>
-                  <Button type="button" className="ml-auto" onClick={() => send()} disabled={busy !== null || !ready.copy || (!text.trim() && !photoFiles.length && !modelFile)}>{busy === "send" ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Send className="mr-2 size-4" />}Send</Button>
-                </div>
-                {imageInfo && !imageInfo.vision && <p className="text-xs text-destructive">This image model cannot take your photo, so it cannot redraw your product.</p>}
-                {!ready.imagesKey && <p className="text-xs text-destructive">Mockups need an OpenRouter key in <Link className="underline" href="/admin/ai/settings">AI settings</Link>.</p>}
-              </div>
-              <p className="text-xs text-muted-foreground">Mockups are redrawn from your real photos with the image model in the message box; each one is labelled with its model, so you can switch and compare. {linked ? "The 3D file is changed in the product editor." : "The assistant cannot see inside a 3D file; it knows its size and colours."}</p>
-            </div>
-          </Panel>
-        </div>
-
-        {/* ---- review ---- */}
-        <div className="space-y-4 lg:col-span-2">
+        <div className="space-y-4 lg:col-span-3">
+          {progressStrip}
           {linked && (
-            <div className="flex w-fit gap-1 rounded-lg border bg-muted/40 p-1" role="tablist" aria-label="The studio's right side">
-              <button type="button" role="tab" aria-selected={rightTab === "proposal"} onClick={() => setRightTab("proposal")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "proposal" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>Listing &amp; pictures</button>
+            <div className="flex w-fit gap-1 rounded-lg border bg-muted/40 p-1" role="tablist" aria-label="The review column">
+              <button type="button" role="tab" aria-selected={rightTab === "proposal"} onClick={() => setRightTab("proposal")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "proposal" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>Listing & pictures</button>
+              <button type="button" role="tab" aria-selected={rightTab === "designs"} onClick={() => setRightTab("designs")} title="The product's ready-made colour designs and its 3D preview" className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "designs" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>Designs</button>
               <button type="button" role="tab" aria-selected={rightTab === "images"} onClick={() => setRightTab("images")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "images" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>AI images{gallery.length ? ` (${gallery.length})` : ""}</button>
             </div>
           )}
           {linked && rightTab === "images" ? (
             <ImageGalleryPanel productId={linked} gallery={gallery} photoCount={realPhotos} imageModels={imageModels} defaultImageModel={defaultImageModel} ready={{ openrouterKey: ready.imagesKey }} />
+          ) : linked && rightTab === "designs" ? (
+            <>
+              {product && (
+                <Panel title="Ready-made designs" description={`Customers: ${product.designModeLabel}`}>
+                  <div className="space-y-3">
+                    <div className="aspect-square w-full overflow-hidden rounded-md border bg-muted/30">
+                      {product.modelUrl ? <StlViewer url={product.modelUrl} color={wholeColor} partColors={partColors} /> : <p className="p-4 text-sm text-muted-foreground">No 3D file yet. Attach one in the product editor.</p>}
+                    </div>
+                    <p className="text-xs text-muted-foreground">{shown ? `Showing "${shown.name}".` : "The model's own colours. Pick a design to see it."}</p>
+                    {product.presets.length === 0 ? <p className="text-sm text-muted-foreground">None yet. Ask the assistant to suggest some.</p> : (
+                      <ul className="space-y-1.5">
+                        {product.presets.map((d) => (
+                          <li key={d.id}>
+                            <button type="button" disabled={!d.available} onClick={() => setPreview(preview === d.id ? null : d.id)} aria-pressed={preview === d.id} className={cn("flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm disabled:cursor-not-allowed", preview === d.id ? "border-primary bg-primary/10" : "hover:bg-muted", !d.active && "opacity-60")}>
+                              <span className="flex" aria-hidden>{d.swatches.map((sw, i) => <span key={i} title={`${sw.label}: ${sw.hex}`} className="-ml-1 size-5 rounded-full border-2 border-background first:ml-0" style={{ backgroundColor: sw.hex }} />)}</span>
+                              <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
+                              {!d.active ? <span className="text-xs text-muted-foreground">hidden</span> : !d.available && <span className="text-xs text-amber-700">not shown: {d.missing.join(", ")}</span>}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {product.options.length > 0 && (
+                      <details className="text-sm">
+                        <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Options customers choose ({product.options.length})</summary>
+                        <ul className="mt-2 space-y-2">
+                          {product.options.map((o) => (
+                            <li key={o.id}>
+                              <p className="font-medium">{o.label} <span className="text-xs font-normal text-muted-foreground">{o.type}{o.required ? " · required" : ""}{o.priceDeltaCents ? ` · +₱${o.priceDeltaCents / 100}` : ""}</span></p>
+                              {o.type === "color" ? <div className="mt-1 flex flex-wrap gap-1">{o.values.map((v) => <span key={v.id} title={v.label} className="size-5 rounded-full border" style={{ backgroundColor: v.value }} />)}</div>
+                                : o.values.length > 0 && <p className="text-xs text-muted-foreground">{o.values.map((v) => `${v.label}${v.priceDeltaCents ? ` +₱${v.priceDeltaCents / 100}` : ""}`).join(" · ")}</p>}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                </Panel>
+              )}
+            </>
           ) : (
             <>
-          {product && (
-            <Panel title="Ready-made designs" description={`Customers: ${product.designModeLabel}`}>
-              <div className="space-y-3">
-                <div className="aspect-square w-full overflow-hidden rounded-md border bg-muted/30">
-                  {product.modelUrl ? <StlViewer url={product.modelUrl} color={wholeColor} partColors={partColors} /> : <p className="p-4 text-sm text-muted-foreground">No 3D file yet. Attach one in the product editor.</p>}
-                </div>
-                <p className="text-xs text-muted-foreground">{shown ? `Showing "${shown.name}".` : "The model's own colours. Pick a design to see it."}</p>
-                {product.presets.length === 0 ? <p className="text-sm text-muted-foreground">None yet. Ask the assistant to suggest some.</p> : (
-                  <ul className="space-y-1.5">
-                    {product.presets.map((d) => (
-                      <li key={d.id}>
-                        <button type="button" disabled={!d.available} onClick={() => setPreview(preview === d.id ? null : d.id)} aria-pressed={preview === d.id} className={cn("flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm disabled:cursor-not-allowed", preview === d.id ? "border-primary bg-primary/10" : "hover:bg-muted", !d.active && "opacity-60")}>
-                          <span className="flex" aria-hidden>{d.swatches.map((s, i) => <span key={i} title={`${s.label}: ${s.hex}`} className="-ml-1 size-5 rounded-full border-2 border-background first:ml-0" style={{ backgroundColor: s.hex }} />)}</span>
-                          <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
-                          {!d.active ? <span className="text-xs text-muted-foreground">hidden</span> : !d.available && <span className="text-xs text-amber-700">not shown: {d.missing.join(", ")}</span>}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {product.options.length > 0 && (
-                  <details className="text-sm">
-                    <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Options customers choose ({product.options.length})</summary>
-                    <ul className="mt-2 space-y-2">
-                      {product.options.map((o) => (
-                        <li key={o.id}>
-                          <p className="font-medium">{o.label} <span className="text-xs font-normal text-muted-foreground">{o.type}{o.required ? " · required" : ""}{o.priceDeltaCents ? ` · +₱${o.priceDeltaCents / 100}` : ""}</span></p>
-                          {o.type === "color" ? <div className="mt-1 flex flex-wrap gap-1">{o.values.map((v) => <span key={v.id} title={v.label} className="size-5 rounded-full border" style={{ backgroundColor: v.value }} />)}</div>
-                            : o.values.length > 0 && <p className="text-xs text-muted-foreground">{o.values.map((v) => `${v.label}${v.priceDeltaCents ? ` +₱${v.priceDeltaCents / 100}` : ""}`).join(" · ")}</p>}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </div>
-            </Panel>
-          )}
-
-          <Panel title={product ? "Listing changes" : "Listing proposal"} description={product ? "A new listing the assistant proposed for this product. Edit anything, then apply it below." : "Edit anything. Nothing is created until you press Create product."}>
-            {!hasCopy ? <p className="text-sm text-muted-foreground">{product ? "No listing change proposed. Ask the assistant to improve the listing." : "No listing yet. Ask the assistant to write one."}</p> : (
-              <div className="grid gap-3">
-                <div className="space-y-1"><Label htmlFor="n">Name</Label><Input id="n" maxLength={80} value={copy.name} onChange={(e) => setCopy({ ...copy, name: e.target.value })} /></div>
-                <div className="space-y-1"><Label htmlFor="t">Tagline</Label><Input id="t" maxLength={140} value={copy.tagline} onChange={(e) => setCopy({ ...copy, tagline: e.target.value })} /></div>
-                <div className="space-y-1"><Label htmlFor="d">Description</Label><Textarea id="d" rows={6} maxLength={1500} value={copy.description} onChange={(e) => setCopy({ ...copy, description: e.target.value })} /></div>
-                <div className="space-y-1"><Label htmlFor="h">Highlights (one per line)</Label><Textarea id="h" rows={4} defaultValue={copy.highlights.join("\n")} key={`h-${JSON.stringify(payload?.copy?.highlights)}`} onChange={(e) => setList("highlights")(e.target.value)} /></div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1"><Label htmlFor="c">Category</Label><Input id="c" maxLength={40} value={copy.category} onChange={(e) => setCopy({ ...copy, category: e.target.value })} /></div>
-                  <div className="space-y-1"><Label htmlFor="tg">Tags (comma separated)</Label><Input id="tg" defaultValue={copy.tags.join(", ")} key={`tg-${JSON.stringify(payload?.copy?.tags)}`} onChange={(e) => setList("tags")(e.target.value)} /></div>
-                  <div className="space-y-1"><Label htmlFor="st">SEO title</Label><Input id="st" maxLength={70} value={copy.seoTitle} onChange={(e) => setCopy({ ...copy, seoTitle: e.target.value })} /></div>
-                  <div className="space-y-1"><Label htmlFor="md">Meta description</Label><Input id="md" maxLength={170} value={copy.metaDescription} onChange={(e) => setCopy({ ...copy, metaDescription: e.target.value })} /></div>
-                </div>
-              </div>
-            )}
-          </Panel>
-
-          <Panel title="Pictures" description={`Your real photos and the AI mockups. Tick what goes on the product. Keep at least one real photo. Up to ${MAX_IMAGES_PER_DRAFT} mockups per chat.`}>
-            {allKeys.length === 0 ? <p className="text-sm text-muted-foreground">Nothing yet. Attach photos in the chat.</p> : (
-              <div className="space-y-2">
-                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {allKeys.map((k) => {
-                    const m = payload?.images.find((i) => i.key === k);
-                    const on = attached.has(k);
-                    return (
-                      <li key={k} className="space-y-1 rounded-md border p-1.5">
-                        <a href={urls[k]} target="_blank" rel="noreferrer"><img src={urls[k]} alt={m ? "AI mockup" : "Real photo"} className="aspect-square w-full rounded object-cover" /></a>
-                        <div className="flex items-center justify-between gap-1 text-xs">
-                          {on ? <span className="truncate text-green-700">on product</span> : <label className="flex min-w-0 items-center gap-1"><input type="checkbox" checked={chosen.has(k)} onChange={() => toggle(k)} /><span className="truncate" title={m?.model}>{m ? shortModel(m.model) || "AI" : "Real"}</span></label>}
-                          {!on && <button type="button" aria-label={m ? "Delete mockup" : "Delete photo"} title={m ? "Delete this mockup" : "Delete this photo"} className="text-muted-foreground hover:text-destructive" disabled={busy !== null} onClick={() => removeImg(k)}>{busy === `rm-${k}` ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}</button>}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {!linked && !allKeys.some((k) => chosen.has(k) && !aiKeys.includes(k)) && <p className="text-xs text-amber-700">No real photo is ticked. Keep at least one so buyers see the actual print.</p>}
-              </div>
-            )}
-          </Panel>
-
-          <Panel title={linked ? "Apply to the product" : "Create the product"} description={linked ? "Updates the listing (if one is proposed) and adds the ticked pictures. Designs and options are approved on their cards in the chat." : "Creates the product unpublished, with the 3D file (its colour parts are detected) and the ticked pictures. The chat then continues with designs and options."}>
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1"><Label htmlFor="p">Price (₱)</Label><Input id="p" inputMode="decimal" className="w-32" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={linked ? "unchanged" : "e.g. 249"} /></div>
-              <Button variant="outline" onClick={save} disabled={busy !== null || !hasCopy || !dirty}>Save edits</Button>
-              <Button onClick={applyIt} disabled={busy !== null || !snap || (linked ? !hasCopy && newPictures.length === 0 : !hasCopy || !price.trim())}>
-                {busy === "apply" ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Check className="mr-2 size-4" />}{linked ? "Apply to product" : "Create product"}
-              </Button>
-              {snap && <Button variant="ghost" onClick={discard} disabled={busy !== null}><Trash2 className="mr-2 size-4" />{linked ? "Close chat" : "Discard chat"}</Button>}
-            </div>
-            {!linked && payload && !payload.modelKey && <p className="mt-2 text-xs text-amber-700">No 3D file is attached yet. The product will be created without one (and without designs).</p>}
-          </Panel>
+              {payload && (
+                <Panel title="The posting, as customers will see it" description={linked ? "The shop's product plus what this chat proposes. Updates live." : "Updates live as you edit or as the chat answers."}>
+                  <PostingPreview
+                    name={copy.name || payload.brief?.name || product?.name || "Untitled product"}
+                    price={price}
+                    payload={payload}
+                    images={previewImages}
+                    shopName={shopName}
+                    pricePlaceholder={linked ? "as priced in the shop" : "price to set"}
+                    blurbPlaceholder={linked ? "No listing change proposed yet — the shop shows the product's current listing." : undefined}
+                  />
+                </Panel>
+              )}
+              {listingEditor}
+              {picturesPanel}
+              {publishPanel}
             </>
           )}
         </div>
+        <div className="space-y-2 lg:col-span-2">{chatPanel}</div>
       </div>
     </div>
   );

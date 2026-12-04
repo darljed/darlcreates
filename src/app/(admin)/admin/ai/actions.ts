@@ -12,7 +12,8 @@ import { centavosToPesos } from "@/lib/money";
 import { getProductById } from "@/lib/catalog";
 import { getAiPrefs } from "@/lib/ai/settings";
 import { MAX_PHOTOS_PER_DRAFT, MODEL_ID, copySchema, descriptionOf, draftSchema, type DraftPayload } from "@/lib/ai/product-copy";
-import { addTurn, checkAttachments, findProductChat, loadDraft, runStudio, snapshotOf, updateDraft, type Snapshot } from "@/lib/ai/studio";
+import { addTurn, checkAttachments, findProductChat, loadDraft, makeDraftMockup, runStudio, snapshotOf, updateDraft, type Snapshot } from "@/lib/ai/studio";
+import { briefMessage } from "@/lib/ai/brief";
 import { addPhotoAction, attachModelAction, createProductAction, updateProductAction } from "../products/actions";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -101,6 +102,51 @@ export async function studioSnapshotAction(input: unknown): Promise<Snapshot | n
   await requireAdmin();
   const p = z.object({ draftId: uuid }).safeParse(input);
   return p.success ? snapshotOrNull(p.data.draftId) : null;
+}
+
+/**
+ * Start a product from the brief form (the studio's entrypoint): create the draft with the structured brief and the
+ * owner's first message (photos attached), then run the listing pass. The mockups are separate steps
+ * (studioMockupAction), so the browser can show progress after each one.
+ */
+export async function studioBriefAction(input: unknown): Promise<StudioResult<{ draftId: string }>> {
+  const admin = await requireAdmin();
+  const p = z.object({
+    name: z.string().trim().min(2).max(120),
+    description: z.string().trim().min(10).max(1000),
+    category: z.string().trim().max(40).default(""),
+    photoKeys: z.array(z.string().regex(KEY_PATTERNS.photo)).min(1).max(MAX_PHOTOS_PER_DRAFT),
+    imageModel: z.string().regex(MODEL_ID).optional(),
+  }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Check the brief — a name, a short description and at least one photo are needed.", snapshot: null };
+  const checked = await checkAttachments(p.data.photoKeys, null);
+  if (!checked.ok) return { ok: false, error: checked.error, snapshot: null };
+  const brief = { name: p.data.name, description: p.data.description, category: p.data.category };
+  const payload = draftSchema.parse({ photoKeys: p.data.photoKeys, brief });
+  const [row] = await db.insert(aiDrafts).values({ kind: "product", title: brief.name, payload, createdBy: admin.id }).returning({ id: aiDrafts.id });
+  if (!row) return { ok: false, error: "Could not start the draft. Try again.", snapshot: null };
+  await updateDraft(row.id, (d) => addTurn(d, { role: "user", text: briefMessage(brief, p.data.photoKeys.length), photos: p.data.photoKeys }));
+  const prefs = await getAiPrefs();
+  const run = await runStudio({ draftId: row.id, imageModel: p.data.imageModel ?? prefs.imageModel, actorId: admin.id });
+  const snapshot = await snapshotOrNull(row.id);
+  if (!snapshot) return { ok: false, error: run.ok ? "The draft could not be loaded after the listing pass." : run.error, snapshot: null };
+  return run.ok ? { ok: true, draftId: row.id, snapshot } : { ok: false, error: run.error, snapshot };
+}
+
+/** One mockup as its own step of "Build the package" (cover / studio / lifestyle, one per call, with progress after each). */
+export async function studioMockupAction(input: unknown): Promise<StudioResult<{ key: string | null }>> {
+  const admin = await requireAdmin();
+  const p = z.object({
+    draftId: uuid,
+    scene: z.enum(["cover", "studio", "lifestyle", "detail", "custom", "hero"]),
+    direction: z.string().trim().max(400).default(""),
+    imageModel: z.string().regex(MODEL_ID).optional(),
+  }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Invalid request.", snapshot: null };
+  const prefs = await getAiPrefs();
+  const scene = p.data.scene === "studio" ? "hero" as const : p.data.scene;
+  const r = await makeDraftMockup({ draftId: p.data.draftId, scene, direction: p.data.direction, imageModel: p.data.imageModel ?? prefs.imageModel, actorId: admin.id });
+  return r.ok ? { ok: true, key: r.key, snapshot: r.snapshot } : { ok: false, error: r.error, snapshot: r.snapshot };
 }
 
 /** Delete a picture from the chat: a mockup or an uploaded photo. A picture already added to the product stays (remove it in the product editor). */

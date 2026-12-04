@@ -62,3 +62,10 @@ export function studioImagePrompt(preset: ImagePreset, name: string, direction: 
   const scene: Scene = preset === "studio" ? "hero" : preset;
   return imagePrompt(scene, name, direction);
 }
+
+/** The prompt for one chat mockup scene (the studio's make_mockup scenes, including the brief flow's "cover"). */
+export function chatImagePrompt(scene: "hero" | "lifestyle" | "detail" | "cover" | "custom", name: string, direction: string): string {
+  if (scene === "cover") return coverPrompt(name, direction);
+  if (scene === "custom") return customImagePrompt(direction || "A clean, attractive product photo.", name);
+  return imagePrompt(scene, name, direction);
+}
