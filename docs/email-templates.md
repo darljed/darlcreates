@@ -39,11 +39,12 @@ admin UI.
 
 ## The editor (Admin → Email templates)
 
-One panel per email in the order they are sent: sent-when description, subject and body fields, the template's
-variables as click-to-insert `{{variable}}` chips (sample value on hover), a preview rendered with the example
-values, **Test send** (emails the example to the owner's account address), and **Restore** (one template back to the
-built-in wording). One **Save templates** button writes the whole set (checked server-side); **Restore all defaults**
-discards every override. The header shows when the set was last saved and by whom.
+One panel per email in the order they are sent, with two tabs: **Edit** (subject and body fields, the template's
+variables as click-to-insert `{{variable}}` chips with the sample value on hover) and **How customers see it** — the
+plain-text email rendered exactly as it arrives, header (from / to / subject) and body, with the example values
+filled in. **Test send** emails the example to the owner's account address, and **Restore** puts one template back to
+the built-in wording. One **Save templates** button writes the whole set (checked server-side); **Restore all
+defaults** discards every override. The header shows when the set was last saved and by whom.
 
 The wording rules are enforced again on every load (see the `emails` document rules above), so a corrupted document
 can only degrade to the built-in wording, never to a broken email.

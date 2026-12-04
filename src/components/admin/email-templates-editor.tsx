@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Panel } from "@/components/shell/ui";
+import { cn } from "@/lib/utils";
 import { useConfirm } from "@/components/confirm-provider";
 import { EMAIL_TEMPLATES, renderTemplate, sampleVars, templateById, type TemplateId } from "@/lib/email-templates";
 import { resetEmailTemplateAction, resetEmailTemplatesAction, saveEmailTemplatesAction, sendTemplateTestAction } from "@/app/(admin)/admin/emails/actions";
@@ -90,64 +91,111 @@ export function EmailTemplatesEditor({ initial, meta }: {
         </span>
       </div>
 
-      {EMAIL_TEMPLATES.map((def) => {
-        const id = def.id;
-        const edit = d[id];
-        const preview = renderTemplate(edit, sampleVars(def));
-        const dirty = edit.subject !== def.defaultSubject || edit.body !== def.defaultBody;
-        return (
-          <Panel
-            key={id}
-            title={def.label}
-            description={`${def.sent}${dirty ? " — edited from the built-in wording" : " — the shop's built-in wording"}`}
-            actions={
-              <div className="flex gap-1.5">
-                <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => sendTest(id)} title="Email the example below to your own address">
-                  {busy === `test:${id}` ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
-                  Test send
-                </Button>
-                <Button type="button" size="sm" variant="ghost" disabled={pending || !dirty} onClick={() => restoreOne(id)} title="Back to the shop's built-in wording">
-                  <RotateCcw className="size-3.5" aria-hidden />
-                  Restore
-                </Button>
-              </div>
-            }
-          >
-            <div className="space-y-2">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground" htmlFor={`s-${id}`}>Subject</label>
-                <Input id={`s-${id}`} maxLength={200} value={edit.subject} onChange={(e) => upd(id, { subject: e.target.value })} />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground" htmlFor={`b-${id}`}>Body</label>
-                <Textarea id={`b-${id}`} rows={7} maxLength={4000} className="font-mono text-xs" value={edit.body} onChange={(e) => upd(id, { body: e.target.value })} />
-                <p className="text-xs text-muted-foreground">Variables — click to add to the end of the body:</p>
-                <div className="flex flex-wrap gap-1">
-                  {def.vars.map((v) => (
-                    <button
-                      key={v.name}
-                      type="button"
-                      className="rounded-full border bg-muted/40 px-2 py-0.5 font-mono text-[11px] hover:bg-muted"
-                      title={`Sample: ${v.sample}`}
-                      onClick={() => upd(id, { body: `${edit.body}{{${v.name}}}` })}
-                    >
-                      {`{{${v.name}}}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <details className="rounded-md border bg-muted/20 p-2">
-                <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Preview with the example values</summary>
-                <div className="mt-2 whitespace-pre-wrap text-xs">{preview.subject}{"\n\n"}{preview.body}</div>
-              </details>
-            </div>
-          </Panel>
-        );
-      })}
+      {EMAIL_TEMPLATES.map((def) => (
+        <TemplatePanel
+          key={def.id}
+          def={def}
+          edit={d[def.id]}
+          busy={busy}
+          pending={pending}
+          onEdit={(patch) => upd(def.id, patch)}
+          onTest={() => sendTest(def.id)}
+          onRestore={() => restoreOne(def.id)}
+        />
+      ))}
 
       <p className="text-xs text-muted-foreground">
         Emails go out as plain text when the SMTP settings are filled in, and print in the server console when they are not. Unfilled {"{{variables}}"} are removed before sending, and wording the shop never uses (tax wording and the like) is refused on save. The templates are stored in the &quot;emails&quot; document of site content.
       </p>
     </div>
+  );
+}
+
+// one template: "Edit" changes the wording, "How customers see it" renders it as the plain-text email they would get
+// (with the example values filled in), so the tab is exactly the reading view.
+function TemplatePanel({ def, edit, busy, pending, onEdit, onTest, onRestore }: {
+  def: (typeof EMAIL_TEMPLATES)[number];
+  edit: { subject: string; body: string };
+  busy: string | null;
+  pending: boolean;
+  onEdit: (patch: Partial<{ subject: string; body: string }>) => void;
+  onTest: () => void;
+  onRestore: () => void;
+}) {
+  const [tab, setTab] = useState<"edit" | "preview">("edit");
+  const preview = renderTemplate(edit, sampleVars(def));
+  const dirty = edit.subject !== def.defaultSubject || edit.body !== def.defaultBody;
+
+  const tabs = (
+    <div className="flex w-fit gap-1 rounded-lg border bg-muted/40 p-1" role="tablist" aria-label={`${def.label}: edit or preview`}>
+      <button type="button" role="tab" aria-selected={tab === "edit"} onClick={() => setTab("edit")} className={cn("rounded-md px-3 py-1 text-sm font-medium", tab === "edit" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+        Edit
+      </button>
+      <button type="button" role="tab" aria-selected={tab === "preview"} onClick={() => setTab("preview")} className={cn("rounded-md px-3 py-1 text-sm font-medium", tab === "preview" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+        How customers see it
+      </button>
+    </div>
+  );
+
+  return (
+    <Panel
+      title={def.label}
+      description={`${def.sent}${dirty ? " — edited from the built-in wording" : " — the shop's built-in wording"}`}
+      actions={
+        <div className="flex gap-1.5">
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onTest} title="Email the example below to your own address">
+            {busy === `test:${def.id}` ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
+            Test send
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={pending || !dirty} onClick={onRestore} title="Back to the shop's built-in wording">
+            <RotateCcw className="size-3.5" aria-hidden />
+            Restore
+          </Button>
+        </div>
+      }
+    >
+      {tabs}
+      {tab === "edit" ? (
+        <div className="mt-3 space-y-2">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground" htmlFor={`s-${def.id}`}>Subject</label>
+            <Input id={`s-${def.id}`} maxLength={200} value={edit.subject} onChange={(e) => onEdit({ subject: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground" htmlFor={`b-${def.id}`}>Body</label>
+            <Textarea id={`b-${def.id}`} rows={7} maxLength={4000} className="font-mono text-xs" value={edit.body} onChange={(e) => onEdit({ body: e.target.value })} />
+            <p className="text-xs text-muted-foreground">Variables — click to add to the end of the body:</p>
+            <div className="flex flex-wrap gap-1">
+              {def.vars.map((v) => (
+                <button
+                  key={v.name}
+                  type="button"
+                  className="rounded-full border bg-muted/40 px-2 py-0.5 font-mono text-[11px] hover:bg-muted"
+                  title={`Sample: ${v.sample}`}
+                  onClick={() => onEdit({ body: `${edit.body}{{${v.name}}}` })}
+                >
+                  {`{{${v.name}}}`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">Tip: switch to &quot;How customers see it&quot; to read the email the way it arrives.</p>
+        </div>
+      ) : (
+        <div className="mt-3" role="tabpanel" aria-label={`${def.label} as the customer receives it`}>
+          <p className="mb-1.5 text-xs text-muted-foreground">
+            With the example values filled in — {def.vars.map((v) => `${v.sample}`).join(", ")} are the samples. What customers actually receive replaces them with their own details.
+          </p>
+          <div className="overflow-hidden rounded-lg border">
+            <div className="space-y-1 border-b bg-muted/40 px-3 py-2 text-xs">
+              <p><span className="font-semibold">From:</span> Darl Creates &lt;no-reply&gt;</p>
+              <p><span className="font-semibold">To:</span> the customer&apos;s sign-in email</p>
+              <p><span className="font-semibold">Subject:</span> <span className="font-medium">{preview.subject}</span></p>
+            </div>
+            <div className="whitespace-pre-wrap bg-background px-3 py-3 text-sm leading-relaxed">{preview.body}</div>
+          </div>
+        </div>
+      )}
+    </Panel>
   );
 }
