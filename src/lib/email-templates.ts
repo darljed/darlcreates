@@ -74,6 +74,11 @@ export const EMAIL_TEMPLATES: TemplateDef[] = [
 
 export const templateById = (id: TemplateId): TemplateDef => EMAIL_TEMPLATES.find((t) => t.id === id)!;
 
+/** Shared wording above and below every email: a short header line under the shop name, and the footer text (the
+ *  automatic contact and "why you got this" rows are added on top of it). */
+export const DEFAULT_EMAIL_LAYOUT: EmailLayout = { header: "", footer: "" };
+export type EmailLayout = { header: string; footer: string };
+
 // ---- the saved document (the owner's overrides) --------------------------------------------------------------------
 
 export const emailTemplateEditSchema = z.object({
@@ -83,15 +88,27 @@ export const emailTemplateEditSchema = z.object({
 export type EmailTemplateEdit = z.infer<typeof emailTemplateEditSchema>;
 
 const ids = EMAIL_TEMPLATES.map((t) => t.id) as [TemplateId, ...TemplateId[]];
+const layoutSchema = z.object({
+  header: z.string().trim().max(200).optional().default(""),
+  footer: z.string().max(500).optional().default(""),
+}).optional();
 export const emailTemplatesDocSchema = z.object({
   templates: z.strictObject(Object.fromEntries(ids.map((id) => [id, emailTemplateEditSchema.optional()]))),
+  layout: layoutSchema,
 });
-export type EmailTemplatesDoc = { templates: Record<TemplateId, { subject: string; body: string }> };
+export type EmailTemplatesDoc = { templates: Record<TemplateId, { subject: string; body: string }>; layout: EmailLayout };
 
 /** Merge the owner's editable copy over the built-ins: anything missing or unreadable falls back to the default. */
 export function parseEmailTemplates(raw: unknown): EmailTemplatesDoc {
-  const doc = { templates: {} as Record<TemplateId, { subject: string; body: string }> };
+  const doc = { templates: {} as Record<TemplateId, { subject: string; body: string }>, layout: { ...DEFAULT_EMAIL_LAYOUT } };
   const parsed = emailTemplatesDocSchema.safeParse(raw);
+  if (parsed.success && parsed.data.layout) {
+    const l = parsed.data.layout;
+    doc.layout = {
+      header: bannedWordInEmail(l.header) === null ? l.header : DEFAULT_EMAIL_LAYOUT.header,
+      footer: bannedWordInEmail(l.footer) === null ? l.footer : DEFAULT_EMAIL_LAYOUT.footer,
+    };
+  }
   for (const def of EMAIL_TEMPLATES) {
     const over = parsed.success ? parsed.data.templates[def.id] : undefined;
     doc.templates[def.id] = (over && bannedWordInEmail(`${over.subject}\n${over.body}`) === null ? { subject: over.subject, body: over.body } : { subject: def.defaultSubject, body: def.defaultBody });
@@ -101,8 +118,8 @@ export function parseEmailTemplates(raw: unknown): EmailTemplatesDoc {
 
 /** Working copy straight from the editor, validated against the built-ins (throw = refuse the save). */
 export function buildEmailTemplatesDoc(input: unknown): EmailTemplatesDoc {
-  const { templates } = emailTemplatesDocSchema.parse(input);
-  const doc = { templates: {} as Record<TemplateId, { subject: string; body: string }> };
+  const { templates, layout } = emailTemplatesDocSchema.parse(input);
+  const built = { templates: {} as Record<TemplateId, { subject: string; body: string }>, layout: { header: layout?.header ?? "", footer: layout?.footer ?? "" } };
   for (const def of EMAIL_TEMPLATES) {
     const over = templates[def.id] ?? { subject: def.defaultSubject, body: def.defaultBody };
     const word = bannedWordInEmail(`${over.subject}\n${over.body}`);
@@ -111,9 +128,13 @@ export function buildEmailTemplatesDoc(input: unknown): EmailTemplatesDoc {
     for (const v of [...over.subject.matchAll(/\{\{\s*([a-z0-9_]+)\s*\}\}\s*/g), ...over.body.matchAll(/\{\{\s*([a-z0-9_]+)\s*\}\}\s*/g)]) {
       if (!def.vars.some((known) => known.name === v[1])) throw new Error(`"${def.label}" uses {{${v[1]}}}, which is not one of its variables. Add it from the variable list.`);
     }
-    doc.templates[def.id] = { subject: over.subject, body: over.body };
+    built.templates[def.id] = { subject: over.subject, body: over.body };
   }
-  return doc;
+  for (const [part, text] of [["header text", built.layout.header], ["footer text", built.layout.footer]] as const) {
+    const word = bannedWordInEmail(text);
+    if (word) throw new Error(`The ${part} mentions "${word}", which the shop never says.`);
+  }
+  return built;
 }
 
 // ---- rendering -----------------------------------------------------------------------------------------------------
@@ -130,9 +151,58 @@ export function renderTemplate(t: { subject: string; body: string }, vars: Recor
   return { subject: render(t.subject).trim(), body: render(t.body).trim() };
 }
 
-/** The values the editor's preview and the "send me a test" action use. */
+/** The example values the editor's preview and the "send me a test" action use. */
 export function sampleVars(def: TemplateDef): Record<string, string> {
   return Object.fromEntries(def.vars.map((v) => [v.name, v.sample]));
+}
+
+// ---- the designed email (HTML) -------------------------------------------------------------------------------------
+
+// Colours translated from the app's oklch tokens (globals.css) to hex: email clients do not support oklch.
+const PALETTE = {
+  page: "#F4F2EA", // --muted (warm paper)
+  card: "#FFFFFF",
+  ink: "#0D0F18", // --foreground
+  primary: "#0077A5", // --primary
+  tint: "#E2EFF7", // --sidebar (the header/footer strip)
+  muted: "#545C63", // --muted-foreground
+  border: "#E3E2D9",
+} as const;
+const SANS = "'Segoe UI', 'Helvetica Neue', Helvetica, Arial, 'Plus Jakarta Sans', sans-serif";
+
+export function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+/**
+ * The designed HTML email: the shop's brand header (logo or name, plus the owner's header line), the template body
+ * with the variables filled in, and the footer (the owner's text over the automatic contact and "why you got this"
+ * rows). Inline styles only — email clients ignore style sheets — and every dynamic string is escaped first, so the
+ * result is safe to hand to an email client as plain markup.
+ */
+export function renderEmailHtml(o: { body: string; layout: EmailLayout; shopName: string; contactLine: string; logoUrl?: string | null; vars: Record<string, string> }): string {
+  const plain = renderTemplate({ subject: "", body: o.body }, o.vars).body;
+  const body = escapeHtml(plain).replace(/\n/g, "<br />");
+  const headerLines = o.layout.header.trim()
+    ? `<p style="margin:6px 0 0;color:${PALETTE.muted};font-size:13px">${escapeHtml(o.layout.header.trim())}</p>`
+    : "";
+  const brand = o.logoUrl
+    ? `<img src="${escapeHtml(o.logoUrl)}" alt="${escapeHtml(o.shopName)}" style="display:block;max-height:44px" />`
+    : `<span style="color:${PALETTE.primary};font-size:21px;font-weight:800;letter-spacing:-0.01em">${escapeHtml(o.shopName)}</span>`;
+  const footerText = o.layout.footer.trim() ? `<p style="margin:0 0 8px;color:${PALETTE.ink};font-size:13px">${escapeHtml(o.layout.footer.trim())}</p>` : "";
+  return [
+    `<div style="background:${PALETTE.page};padding:24px 12px;font-family:${SANS}">`,
+    `<div style="max-width:560px;margin:0 auto;background:${PALETTE.card};border:1px solid ${PALETTE.border};border-radius:14px;overflow:hidden">`,
+    `<div style="height:6px;background:${PALETTE.primary}"></div>`,
+    `<div style="padding:18px 24px 16px">${brand}${headerLines}</div>`,
+    `<div style="padding:4px 24px 24px;color:${PALETTE.ink};font-size:14px;line-height:1.65">${body}</div>`,
+    `<div style="padding:14px 24px 16px;background:${PALETTE.tint}">`,
+    footerText,
+    `<p style="margin:0;color:${PALETTE.muted};font-size:12px;line-height:1.5">${escapeHtml(o.contactLine)}<br />You are getting this because you ordered from ${escapeHtml(o.shopName)}.</p>`,
+    `</div>`,
+    `</div>`,
+    `</div>`,
+  ].join("");
 }
 
 // ---- what the shop never says --------------------------------------------------------------------------------------

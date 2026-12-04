@@ -1,41 +1,46 @@
 "use client";
 
 /**
- * Admin → Email templates: the owner's wording for every email the shop sends. Each template is one editable panel —
- * subject and body, its {{variables}} as click-to-insert chips, a preview with sample values, a per-template restore
- * and a "send me a test". One Save writes the whole set; the rules (variables exist, no banned wording) are checked
+ * Admin → Email templates: the owner's wording for every email the shop sends. A shared header & footer panel sets the
+ * brand framing of all emails; each template is one panel with two tabs — "Edit" (subject and body, {{variables}} as
+ * click-to-insert chips) and "How customers see it", which renders the designed email (brand header, body, footer)
+ * exactly as it arrives. One Save writes the whole set; the rules (variables exist, no banned wording) are checked
  * again on the server (lib/email-templates.ts) and an unfilled or forbidden template never reaches a customer.
  */
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, RotateCcw, Send } from "lucide-react";
+import { Loader2, RotateCcw, Save, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Panel } from "@/components/shell/ui";
 import { cn } from "@/lib/utils";
 import { useConfirm } from "@/components/confirm-provider";
-import { EMAIL_TEMPLATES, renderTemplate, sampleVars, templateById, type TemplateId } from "@/lib/email-templates";
+import { EMAIL_TEMPLATES, renderEmailHtml, renderTemplate, sampleVars, templateById, type TemplateId } from "@/lib/email-templates";
 import { resetEmailTemplateAction, resetEmailTemplatesAction, saveEmailTemplatesAction, sendTemplateTestAction } from "@/app/(admin)/admin/emails/actions";
 
+type Edit = { subject: string; body: string };
+type LayoutEdit = { header: string; footer: string };
+
 export function EmailTemplatesEditor({ initial, meta }: {
-  initial: { templates: Record<TemplateId, { subject: string; body: string }> };
+  initial: { templates: Record<TemplateId, Edit>; layout: LayoutEdit };
   meta: { updatedAt: Date | null; updatedByName: string | null } | null;
 }) {
   const router = useRouter();
-  const [d, setD] = useState(initial.templates);
+  const [templates, setTemplates] = useState(initial.templates);
+  const [layout, setLayout] = useState(initial.layout);
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const confirm = useConfirm();
 
-  const upd = (id: TemplateId, patch: Partial<{ subject: string; body: string }>) => setD((p) => ({ ...p, [id]: { ...p[id], ...patch } }));
+  const upd = (id: TemplateId, patch: Partial<Edit>) => setTemplates((p) => ({ ...p, [id]: { ...p[id], ...patch } }));
 
   function save() {
     setBusy("save");
     start(async () => {
-      const r = await saveEmailTemplatesAction({ templates: d });
+      const r = await saveEmailTemplatesAction({ templates, layout });
       setBusy(null);
       if (!r.ok) { toast.error(r.error); return; }
       toast.success("Email templates saved");
@@ -45,13 +50,13 @@ export function EmailTemplatesEditor({ initial, meta }: {
 
   async function restoreOne(id: TemplateId) {
     const def = templateById(id);
-    if (!(await confirm({ title: `Restore "${def.label}" to the shop's wording?`, description: "Your edits to this one email are lost.", confirmLabel: "Restore", destructive: true }))) return;
+    if (!(await confirm({ title: `Restore "${def.label}" to the shop's wording?`, description: "Your edits to this one email are lost. The header and footer stay.", confirmLabel: "Restore", destructive: true }))) return;
     setBusy(id);
     start(async () => {
       const r = await resetEmailTemplateAction({ id });
       setBusy(null);
       if (!r.ok) { toast.error(r.error); return; }
-      setD((p) => ({ ...p, [id]: { subject: def.defaultSubject, body: def.defaultBody } }));
+      setTemplates((p) => ({ ...p, [id]: { subject: def.defaultSubject, body: def.defaultBody } }));
       toast.success("Restored.");
     });
   }
@@ -67,7 +72,7 @@ export function EmailTemplatesEditor({ initial, meta }: {
   }
 
   async function restoreAll() {
-    if (!(await confirm({ title: "Restore every email to the built-in wording?", description: "All four templates go back to the shop's default wording.", confirmLabel: "Restore", destructive: true }))) return;
+    if (!(await confirm({ title: "Restore every email to the built-in wording?", description: "All four templates and the shared header and footer go back to the shop's defaults.", confirmLabel: "Restore", destructive: true }))) return;
     start(async () => {
       const r = await resetEmailTemplatesAction();
       if (!r.ok) { toast.error(r.error); return; }
@@ -79,7 +84,7 @@ export function EmailTemplatesEditor({ initial, meta }: {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={save} disabled={pending}>
-          {busy === "save" ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+          {busy === "save" ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : <Save className="mr-2 size-4" aria-hidden />}
           Save templates
         </Button>
         <Button variant="outline" onClick={restoreAll} disabled={pending}>
@@ -91,11 +96,29 @@ export function EmailTemplatesEditor({ initial, meta }: {
         </span>
       </div>
 
+      <Panel
+        title="Header & footer"
+        description="Framing shared by every email. The logo, the shop name and the contact line come from Logos & branding and Store & footer — these two lines are yours to edit."
+      >
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground" htmlFor="eh-header">Header line (under the logo, optional)</label>
+            <Input id="eh-header" maxLength={200} placeholder="e.g. Your 3D printing partner" value={layout.header} onChange={(e) => setLayout({ ...layout, header: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground" htmlFor="eh-footer">Footer text (above the contact line, optional)</label>
+            <Textarea id="eh-footer" rows={3} maxLength={500} className="font-mono text-xs" placeholder="e.g. Orders ship within 3–5 days. Need help? Just reply to this email." value={layout.footer} onChange={(e) => setLayout({ ...layout, footer: e.target.value })} />
+            <p className="text-xs text-muted-foreground">The shop name, its contact details and a line explaining why the email was sent are added automatically below your text.</p>
+          </div>
+        </div>
+      </Panel>
+
       {EMAIL_TEMPLATES.map((def) => (
         <TemplatePanel
           key={def.id}
           def={def}
-          edit={d[def.id]}
+          edit={templates[def.id]}
+          layout={layout}
           busy={busy}
           pending={pending}
           onEdit={(patch) => upd(def.id, patch)}
@@ -105,25 +128,34 @@ export function EmailTemplatesEditor({ initial, meta }: {
       ))}
 
       <p className="text-xs text-muted-foreground">
-        Emails go out as plain text when the SMTP settings are filled in, and print in the server console when they are not. Unfilled {"{{variables}}"} are removed before sending, and wording the shop never uses (tax wording and the like) is refused on save. The templates are stored in the &quot;emails&quot; document of site content.
+        Emails are designed and sent as HTML with a plain-text fallback, when the SMTP settings are filled in; with no SMTP they print in the server console. Unfilled {"{{variables}}"} are removed before sending, and wording the shop never uses (tax wording and the like) is refused on save. The templates live in the &quot;emails&quot; document of site content.
       </p>
     </div>
   );
 }
 
-// one template: "Edit" changes the wording, "How customers see it" renders it as the plain-text email they would get
-// (with the example values filled in), so the tab is exactly the reading view.
-function TemplatePanel({ def, edit, busy, pending, onEdit, onTest, onRestore }: {
+// one template: "Edit" changes the wording; "How customers see it" renders the designed email (brand header, the body
+// with the example values, the footer) so the tab is exactly the reading view.
+function TemplatePanel({ def, edit, layout, busy, pending, onEdit, onTest, onRestore }: {
   def: (typeof EMAIL_TEMPLATES)[number];
-  edit: { subject: string; body: string };
+  edit: Edit;
+  layout: LayoutEdit;
   busy: string | null;
   pending: boolean;
-  onEdit: (patch: Partial<{ subject: string; body: string }>) => void;
+  onEdit: (patch: Partial<Edit>) => void;
   onTest: () => void;
   onRestore: () => void;
 }) {
   const [tab, setTab] = useState<"edit" | "preview">("edit");
-  const preview = renderTemplate(edit, sampleVars(def));
+  const preview = renderEmailHtml({
+    body: renderTemplate({ subject: "", body: edit.body }, sampleVars(def)).body,
+    layout,
+    shopName: "Darl Creates",
+    contactLine: "darljedmatundan@gmail.com · Philippines",
+    // in the browser the relative path works; in the sent email it is resolved to an absolute one by EMAIL_PUBLIC_URL
+    logoUrl: "/brand/logo-horizontal.png",
+    vars: sampleVars(def),
+  });
   const dirty = edit.subject !== def.defaultSubject || edit.body !== def.defaultBody;
 
   const tabs = (
@@ -183,17 +215,8 @@ function TemplatePanel({ def, edit, busy, pending, onEdit, onTest, onRestore }: 
         </div>
       ) : (
         <div className="mt-3" role="tabpanel" aria-label={`${def.label} as the customer receives it`}>
-          <p className="mb-1.5 text-xs text-muted-foreground">
-            With the example values filled in — {def.vars.map((v) => `${v.sample}`).join(", ")} are the samples. What customers actually receive replaces them with their own details.
-          </p>
-          <div className="overflow-hidden rounded-lg border">
-            <div className="space-y-1 border-b bg-muted/40 px-3 py-2 text-xs">
-              <p><span className="font-semibold">From:</span> Darl Creates &lt;no-reply&gt;</p>
-              <p><span className="font-semibold">To:</span> the customer&apos;s sign-in email</p>
-              <p><span className="font-semibold">Subject:</span> <span className="font-medium">{preview.subject}</span></p>
-            </div>
-            <div className="whitespace-pre-wrap bg-background px-3 py-3 text-sm leading-relaxed">{preview.body}</div>
-          </div>
+          <p className="mb-2 text-xs text-muted-foreground">With the example values filled in — what customers actually receive replaces them with their own details, including the shop&apos;s real contact line.</p>
+          <div className="rounded-lg" dangerouslySetInnerHTML={{ __html: preview }} />
         </div>
       )}
     </Panel>

@@ -10,6 +10,23 @@ restores the built-in wording. Nothing else in the shop composes customer emails
 `sendOrderEmail`, which renders the saved template (or the built-in default) and never lets a typo or a banned word
 reach a customer.
 
+## The designed email (HTML)
+
+Every email is sent as designed HTML with the plain text as fallback. The design mirrors the app's design system,
+translated to hex (email clients do not support oklch): a warm-paper backdrop with a white rounded card, a primary
+(#0077A5 = --primary) accent bar on top, the brand header, the body at comfortable reading size, and a tinted
+(#E2EFF7 = --sidebar) footer — all inline styles, since email clients ignore style sheets. `renderEmailHtml` escapes
+every dynamic string before anything is wrapped in markup.
+
+- **Header**: the shop's main logo (from Logos & branding; the built-in one until the owner uploads their own) or the
+  shop name in the brand colour, plus the optional **header line** below it.
+- **Body**: the template's wording with its variables filled in.
+- **Footer**: the optional **footer text**, then automatically the shop's contact (name, email, phone, address from
+  Store & footer) and a line explaining why the email was sent.
+
+The logo image must be absolute to load in an inbox: setting `EMAIL_PUBLIC_URL` (configuration.md) turns the logo on;
+without it emails show a text header instead.
+
 ## The templates
 
 | id | Sent when | Variables |
@@ -23,11 +40,15 @@ Adding a new email to the shop means: add it to `EMAIL_TEMPLATES` in lib/email-t
 variables with samples) and send it with `sendOrderEmail(to, id, vars)` — it is then automatically editable in the
 admin UI.
 
+The **Header & footer** panel at the top of the editor edits the two shared lines; they apply to every template at
+once (a per-template restore keeps them; restore-all clears them too).
+
 ## Storage and rendering
 
-- Overrides live in the `emails` document of `site_content` (`{ templates: { <id>: { subject, body } } }`), saved by
-  `saveEmailTemplates` (store) after `buildEmailTemplatesDoc` checks them. A missing or unreadable entry falls back
-  to the built-in wording (safe on load; the save path refuses instead).
+- Overrides live in the `emails` document of `site_content` (`{ templates: { <id>: { subject, body } }, layout: {
+  header, footer } }`), saved by `saveEmailTemplates` (store) after `buildEmailTemplatesDoc` checks them. A missing
+  or unreadable entry falls back to the built-in wording (safe on load; the save path refuses instead), for both the
+  templates and the shared header/footer.
 - `buildEmailTemplatesDoc` refuses: a variable the template does not declare (a typo like `{{order_numer}}` would
   otherwise reach the customer silently), too-long subjects/bodies (200 / 4000 characters), and any wording the shop
   never uses ([docs/decisions.md](./decisions.md): tax wording and the like — same rule as store copy).
@@ -39,10 +60,10 @@ admin UI.
 
 ## The editor (Admin → Email templates)
 
-One panel per email in the order they are sent, with two tabs: **Edit** (subject and body fields, the template's
-variables as click-to-insert `{{variable}}` chips with the sample value on hover) and **How customers see it** — the
-plain-text email rendered exactly as it arrives, header (from / to / subject) and body, with the example values
-filled in. **Test send** emails the example to the owner's account address, and **Restore** puts one template back to
+The **Header & footer** panel first (see The designed email), then one panel per email in the order they are sent,
+each with two tabs: **Edit** (subject and body fields, the template's variables as click-to-insert `{{variable}}`
+chips with the sample value on hover) and **How customers see it** — the designed email rendered exactly as it
+arrives, brand header, body and footer, with the example values filled in. **Test send** emails the example to the owner's account address, and **Restore** puts one template back to
 the built-in wording. One **Save templates** button writes the whole set (checked server-side); **Restore all
 defaults** discards every override. The header shows when the set was last saved and by whom.
 

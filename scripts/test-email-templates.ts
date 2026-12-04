@@ -58,6 +58,29 @@ const assert = (n: string, c: boolean, extra = "") => { if (!c) { failures++; co
   assert("build refuses banned wording", build({ templates: { ...defaults.templates, shipped: { subject: "s", body: "Official receipt enclosed" } } }).includes("never says"));
   assert("build refuses an unknown template id", build({ templates: { ...defaults.templates, madeup: { subject: "a", body: "b" } } as unknown }).includes !== undefined && build({ templates: { madeup: { subject: "a", body: "b" } } as unknown }) !== "ok");
 
+  console.log("the designed email");
+  const html = t.renderEmailHtml({
+    body: "<Hello> {{order_number}}\n\nthanks",
+    layout: { header: "Your 3D printing partner", footer: "Reply anytime & thanks" },
+    shopName: "Darl <B>",
+    contactLine: "hi@darlcreates.ph",
+    logoUrl: "https://x/brand/logo.png",
+    vars: { order_number: "DC-1" },
+  });
+  assert("every dynamic string is HTML-escaped", !html.includes("<Hello>") && html.includes("&lt;Hello&gt;") && html.includes("Darl &lt;B&gt;") && html.includes("Reply anytime &amp;"));
+  assert("the body variables are filled and no {{token}} survives", html.includes("DC-1") && !html.includes("{{"));
+  assert("the design has the brand header, the header line and the footer block", html.includes("Your 3D printing partner") && html.includes("https://x/brand/logo.png") && html.includes("hi@darlcreates.ph") && html.includes("You are getting this because you ordered from"));
+  const textOnly = t.renderEmailHtml({ body: "b", layout: t.DEFAULT_EMAIL_LAYOUT, shopName: "Darl Creates", contactLine: "e@x.ph", vars: {} });
+  assert("no logo falls back to the shop name as text; an empty header line is left out", textOnly.includes("<img") === false && textOnly.includes("Darl Creates") && !textOnly.includes("margin:6px 0 0"));
+  const layoutWordy = t.parseEmailTemplates({ templates: {}, layout: { header: "mention VAT here", footer: "" } });
+  assert("a banned word in the stored header falls back on load", layoutWordy.layout.header === "");
+  assert("build refuses banned wording in the header or footer", (() => {
+    try { t.buildEmailTemplatesDoc({ templates: {}, layout: { header: "official receipt", footer: "" } }); return false; } catch (e) { return e instanceof Error && e.message.includes("header text"); }
+  })());
+  assert("build accepts layout text that is clean", (() => {
+    try { t.buildEmailTemplatesDoc({ templates: {}, layout: { header: "Hi", footer: "ok" } }); return true; } catch { return false; }
+  })());
+
   console.log("store round-trip");
   const [u] = await db.select({ id: s.users.id }).from(s.users).limit(1);
   const before = (await db.select().from(s.siteContent).where(eq(s.siteContent.key, "emails")))[0];

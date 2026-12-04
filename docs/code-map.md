@@ -111,8 +111,8 @@ Rule: files marked **pure** or **service** use no `next/*`, so scripts and tests
 | `catalog.ts` | Cached storefront product reads (`products`, `product:<slug>` tags); a product carries its tags, design mode and resolved presets |
 | `color-name.ts` | **Pure.** Plain-English name for a hex colour ("Pink", "Dark green"), used to label swatches made from filament colours |
 | `customer-images.ts` | Proof that a customer-uploaded image is theirs, exists, is small enough and is a real image |
-| `email.ts` | Order emails: `sendOrderEmail` renders the owner's template (or the built-in) with the order's variables and sends via SMTP; logs instead of sending when SMTP is not set |
-| `email-templates.ts` | **Pure.** The email template registry (the four emails, their variables with samples, built-in wording), `renderTemplate` ({{vars}} replaced, unknown tokens removed), the saved-document schema (merge over defaults, unknown variable or banned wording refused) |
+| `email.ts` | Order emails: `sendOrderEmail` renders the owner's template (or the built-in), builds the designed HTML (brand identity from Store & footer / Logos & branding, logo link from `EMAIL_PUBLIC_URL`) and sends via SMTP with a plain-text fallback; logs instead of sending when SMTP is not set |
+| `email-templates.ts` | **Pure.** The email template registry (the four emails, their variables with samples, built-in wording), `renderTemplate` ({{vars}} replaced, unknown tokens removed), `renderEmailHtml` (the designed email: tokens aligned to the design system in hex, escaped), the saved-document schema (templates + shared header/footer layout; merge over defaults, unknown variable or banned wording refused) |
 | `files.ts` | Decides whether a storage key may be served publicly |
 | `image-size.ts` | **Pure.** Reads PNG/JPEG/WebP pixel size from the first bytes |
 | `legal-format.ts` | **Pure.** Legal-text parser and the editor toolbar's text transforms (rejects unsafe links) |
@@ -320,7 +320,7 @@ Rule: files marked **pure** or **service** use no `next/*`, so scripts and tests
 |---|---|
 | `admin-account-menu.tsx` | Name, email and sign-out in the sidebar and top bar |
 | `clicker/picture-mode-chooser.tsx` | After a picture is chosen (AI on): three cards with before / after examples (keep, flat colours, 2-colour portrait); AI cards need sign-in |
-| `email-templates-editor.tsx` | Email templates editor: one panel per email (subject, body, click-to-insert {{variable}} chips, preview with example values), Save all, per-template test send and restore, restore-all |
+| `email-templates-editor.tsx` | Email templates editor: the shared Header & footer panel, then one panel per email with Edit / How-customers-see-it tabs (the preview renders the designed HTML), Save all, per-template test send and restore, restore-all |
 | `colour-inventory-editor.tsx` | Admin Colours page: swatch + name rows, add / remove, save, "stop limiting colours" |
 | `branding-editor.tsx` | Six logo upload slots with previews |
 | `location-picker.tsx` | Province -> city -> barangay dropdowns from the PSGC files (checkout, admin address editing) |

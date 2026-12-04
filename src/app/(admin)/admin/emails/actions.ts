@@ -13,6 +13,11 @@ import { EMAIL_TEMPLATES, sampleVars, templateById, type TemplateId } from "@/li
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
+const layoutSchema = z.object({
+  header: z.string().trim().max(200).optional().default(""),
+  footer: z.string().max(500).optional().default(""),
+});
+
 const saveSchema = z.object({
   templates: z.object({
     placed: z.object({ subject: z.string().max(200), body: z.string().max(4000) }),
@@ -20,6 +25,7 @@ const saveSchema = z.object({
     payment_rejected: z.object({ subject: z.string().max(200), body: z.string().max(4000) }),
     shipped: z.object({ subject: z.string().max(200), body: z.string().max(4000) }),
   }),
+  layout: layoutSchema.optional(),
 });
 
 const isTemplateId = (s: string): s is TemplateId => EMAIL_TEMPLATES.some((t) => t.id === s);
@@ -44,7 +50,8 @@ export async function resetEmailTemplateAction(input: unknown): Promise<Result> 
   if (!p.success || !isTemplateId(p.data.id)) return { ok: false, error: "Unknown template." };
   try {
     const doc = await loadEmailTemplates();
-    await saveEmailTemplates({ templates: { ...doc.templates, [p.data.id]: undefined } }, admin.id);
+    // keep the shared header and footer: only the one template goes back to its built-in wording
+    await saveEmailTemplates({ templates: { ...doc.templates, [p.data.id]: undefined }, layout: doc.layout }, admin.id);
     revalidatePath("/admin/emails");
     return { ok: true };
   } catch (e) {

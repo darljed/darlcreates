@@ -42,6 +42,7 @@ production server; the dev server reloads some changes on its own, but restart i
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | Mail server login. **All three** are needed | `src/lib/email.ts` | Emails are printed to the server console instead of sent (`[email:dev] to=… subject=…`). Nothing fails. |
 | `SMTP_PORT` | Default `587`. Port `465` switches on TLS | `src/lib/email.ts` | defaults to 587 |
 | `EMAIL_FROM` | Sender, default `Darl Creates <no-reply@darlcreates.local>` | `src/lib/email.ts` | uses the default (replace it before real use) |
+| `EMAIL_PUBLIC_URL` | Base URL of this site as customers see it (e.g. the Funnel URL). Used only inside emails, for the logo image links (they must be absolute to load in an inbox) | `src/lib/email.ts` | Unset = emails show the shop name as text instead of the logo image |
 
 Sending is best-effort: a failed send is logged and never blocks an order, payment or shipment change.
 
