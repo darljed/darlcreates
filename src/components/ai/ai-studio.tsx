@@ -81,7 +81,7 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
   const [cardBusy, setCardBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
-  const [rightTab, setRightTab] = useState<"proposal" | "images">("proposal");
+  const [rightTab, setRightTab] = useState<"proposal" | "designs" | "images">("proposal");
   const photoInput = useRef<HTMLInputElement>(null);
   const modelInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -448,12 +448,13 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
           {linked && (
             <div className="flex w-fit gap-1 rounded-lg border bg-muted/40 p-1" role="tablist" aria-label="The review column">
               <button type="button" role="tab" aria-selected={rightTab === "proposal"} onClick={() => setRightTab("proposal")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "proposal" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>Listing & pictures</button>
+              <button type="button" role="tab" aria-selected={rightTab === "designs"} onClick={() => setRightTab("designs")} title="The product's ready-made colour designs and its 3D preview" className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "designs" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>Designs</button>
               <button type="button" role="tab" aria-selected={rightTab === "images"} onClick={() => setRightTab("images")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "images" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>AI images{gallery.length ? ` (${gallery.length})` : ""}</button>
             </div>
           )}
           {linked && rightTab === "images" ? (
             <ImageGalleryPanel productId={linked} gallery={gallery} photoCount={realPhotos} imageModels={imageModels} defaultImageModel={defaultImageModel} ready={{ openrouterKey: ready.imagesKey }} />
-          ) : (
+          ) : linked && rightTab === "designs" ? (
             <>
               {product && (
                 <Panel title="Ready-made designs" description={`Customers: ${product.designModeLabel}`}>
@@ -492,6 +493,9 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
                   </div>
                 </Panel>
               )}
+            </>
+          ) : (
+            <>
               {payload && (
                 <Panel title="The posting, as customers will see it" description={linked ? "The shop's product plus what this chat proposes. Updates live." : "Updates live as you edit or as the chat answers."}>
                   <PostingPreview
