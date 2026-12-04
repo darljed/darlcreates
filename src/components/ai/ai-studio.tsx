@@ -440,82 +440,79 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
         </div>
       </div>
 
-      {linked ? (
-        <div className="grid gap-4 lg:grid-cols-5">
-          {/* ---- chat ---- */}
-          <div className="space-y-2 lg:col-span-3">{chatPanel}</div>
-
-          {/* ---- review ---- */}
-          <div className="space-y-4 lg:col-span-2">
-            <div className="flex w-fit gap-1 rounded-lg border bg-muted/40 p-1" role="tablist" aria-label="The studio's right side">
+      {/* ---- ONE layout everywhere: the review on the left, the chat on the right. Extra features (the ready-made
+             designs, the AI images gallery) appear in the review column once the product exists. ---- */}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="space-y-4 lg:col-span-3">
+          {progressStrip}
+          {linked && (
+            <div className="flex w-fit gap-1 rounded-lg border bg-muted/40 p-1" role="tablist" aria-label="The review column">
               <button type="button" role="tab" aria-selected={rightTab === "proposal"} onClick={() => setRightTab("proposal")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "proposal" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>Listing & pictures</button>
               <button type="button" role="tab" aria-selected={rightTab === "images"} onClick={() => setRightTab("images")} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", rightTab === "images" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>AI images{gallery.length ? ` (${gallery.length})` : ""}</button>
             </div>
-            {rightTab === "images" ? (
-              <ImageGalleryPanel productId={linked} gallery={gallery} photoCount={realPhotos} imageModels={imageModels} defaultImageModel={defaultImageModel} ready={{ openrouterKey: ready.imagesKey }} />
-            ) : (
-              <>
-                {product && (
-                  <Panel title="Ready-made designs" description={`Customers: ${product.designModeLabel}`}>
-                    <div className="space-y-3">
-                      <div className="aspect-square w-full overflow-hidden rounded-md border bg-muted/30">
-                        {product.modelUrl ? <StlViewer url={product.modelUrl} color={wholeColor} partColors={partColors} /> : <p className="p-4 text-sm text-muted-foreground">No 3D file yet. Attach one in the product editor.</p>}
-                      </div>
-                      <p className="text-xs text-muted-foreground">{shown ? `Showing "${shown.name}".` : "The model's own colours. Pick a design to see it."}</p>
-                      {product.presets.length === 0 ? <p className="text-sm text-muted-foreground">None yet. Ask the assistant to suggest some.</p> : (
-                        <ul className="space-y-1.5">
-                          {product.presets.map((d) => (
-                            <li key={d.id}>
-                              <button type="button" disabled={!d.available} onClick={() => setPreview(preview === d.id ? null : d.id)} aria-pressed={preview === d.id} className={cn("flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm disabled:cursor-not-allowed", preview === d.id ? "border-primary bg-primary/10" : "hover:bg-muted", !d.active && "opacity-60")}>
-                                <span className="flex" aria-hidden>{d.swatches.map((s, i) => <span key={i} title={`${s.label}: ${s.hex}`} className="-ml-1 size-5 rounded-full border-2 border-background first:ml-0" style={{ backgroundColor: s.hex }} />)}</span>
-                                <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
-                                {!d.active ? <span className="text-xs text-muted-foreground">hidden</span> : !d.available && <span className="text-xs text-amber-700">not shown: {d.missing.join(", ")}</span>}
-                              </button>
+          )}
+          {linked && rightTab === "images" ? (
+            <ImageGalleryPanel productId={linked} gallery={gallery} photoCount={realPhotos} imageModels={imageModels} defaultImageModel={defaultImageModel} ready={{ openrouterKey: ready.imagesKey }} />
+          ) : (
+            <>
+              {product && (
+                <Panel title="Ready-made designs" description={`Customers: ${product.designModeLabel}`}>
+                  <div className="space-y-3">
+                    <div className="aspect-square w-full overflow-hidden rounded-md border bg-muted/30">
+                      {product.modelUrl ? <StlViewer url={product.modelUrl} color={wholeColor} partColors={partColors} /> : <p className="p-4 text-sm text-muted-foreground">No 3D file yet. Attach one in the product editor.</p>}
+                    </div>
+                    <p className="text-xs text-muted-foreground">{shown ? `Showing "${shown.name}".` : "The model's own colours. Pick a design to see it."}</p>
+                    {product.presets.length === 0 ? <p className="text-sm text-muted-foreground">None yet. Ask the assistant to suggest some.</p> : (
+                      <ul className="space-y-1.5">
+                        {product.presets.map((d) => (
+                          <li key={d.id}>
+                            <button type="button" disabled={!d.available} onClick={() => setPreview(preview === d.id ? null : d.id)} aria-pressed={preview === d.id} className={cn("flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm disabled:cursor-not-allowed", preview === d.id ? "border-primary bg-primary/10" : "hover:bg-muted", !d.active && "opacity-60")}>
+                              <span className="flex" aria-hidden>{d.swatches.map((sw, i) => <span key={i} title={`${sw.label}: ${sw.hex}`} className="-ml-1 size-5 rounded-full border-2 border-background first:ml-0" style={{ backgroundColor: sw.hex }} />)}</span>
+                              <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
+                              {!d.active ? <span className="text-xs text-muted-foreground">hidden</span> : !d.available && <span className="text-xs text-amber-700">not shown: {d.missing.join(", ")}</span>}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {product.options.length > 0 && (
+                      <details className="text-sm">
+                        <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Options customers choose ({product.options.length})</summary>
+                        <ul className="mt-2 space-y-2">
+                          {product.options.map((o) => (
+                            <li key={o.id}>
+                              <p className="font-medium">{o.label} <span className="text-xs font-normal text-muted-foreground">{o.type}{o.required ? " · required" : ""}{o.priceDeltaCents ? ` · +₱${o.priceDeltaCents / 100}` : ""}</span></p>
+                              {o.type === "color" ? <div className="mt-1 flex flex-wrap gap-1">{o.values.map((v) => <span key={v.id} title={v.label} className="size-5 rounded-full border" style={{ backgroundColor: v.value }} />)}</div>
+                                : o.values.length > 0 && <p className="text-xs text-muted-foreground">{o.values.map((v) => `${v.label}${v.priceDeltaCents ? ` +₱${v.priceDeltaCents / 100}` : ""}`).join(" · ")}</p>}
                             </li>
                           ))}
                         </ul>
-                      )}
-                      {product.options.length > 0 && (
-                        <details className="text-sm">
-                          <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Options customers choose ({product.options.length})</summary>
-                          <ul className="mt-2 space-y-2">
-                            {product.options.map((o) => (
-                              <li key={o.id}>
-                                <p className="font-medium">{o.label} <span className="text-xs font-normal text-muted-foreground">{o.type}{o.required ? " · required" : ""}{o.priceDeltaCents ? ` · +₱${o.priceDeltaCents / 100}` : ""}</span></p>
-                                {o.type === "color" ? <div className="mt-1 flex flex-wrap gap-1">{o.values.map((v) => <span key={v.id} title={v.label} className="size-5 rounded-full border" style={{ backgroundColor: v.value }} />)}</div>
-                                  : o.values.length > 0 && <p className="text-xs text-muted-foreground">{o.values.map((v) => `${v.label}${v.priceDeltaCents ? ` +₱${v.priceDeltaCents / 100}` : ""}`).join(" · ")}</p>}
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
-                    </div>
-                  </Panel>
-                )}
-                {listingEditor}
-                {picturesPanel}
-                {publishPanel}
-              </>
-            )}
-          </div>
+                      </details>
+                    )}
+                  </div>
+                </Panel>
+              )}
+              {payload && (
+                <Panel title="The posting, as customers will see it" description={linked ? "The shop's product plus what this chat proposes. Updates live." : "Updates live as you edit or as the chat answers."}>
+                  <PostingPreview
+                    name={copy.name || payload.brief?.name || product?.name || "Untitled product"}
+                    price={price}
+                    payload={payload}
+                    images={previewImages}
+                    shopName={shopName}
+                    pricePlaceholder={linked ? "as priced in the shop" : "price to set"}
+                    blurbPlaceholder={linked ? "No listing change proposed yet — the shop shows the product's current listing." : undefined}
+                  />
+                </Panel>
+              )}
+              {listingEditor}
+              {picturesPanel}
+              {publishPanel}
+            </>
+          )}
         </div>
-      ) : (
-        /* ---- the brief flow: the posting draft on the left, the chat on the right ---- */
-        <div className="grid gap-4 lg:grid-cols-5">
-          <div className="space-y-4 lg:col-span-3">
-            {progressStrip}
-            {payload && (
-              <Panel title="The posting, as customers will see it" description="Updates live as you edit or as the chat answers.">
-                <PostingPreview name={copy.name || payload.brief?.name || ""} price={price} payload={payload} images={previewImages} shopName={shopName} />
-              </Panel>
-            )}
-            {listingEditor}
-            {picturesPanel}
-            {publishPanel}
-          </div>
-          <div className="space-y-2 lg:col-span-2">{chatPanel}</div>
-        </div>
-      )}
+        <div className="space-y-2 lg:col-span-2">{chatPanel}</div>
+      </div>
     </div>
   );
 }

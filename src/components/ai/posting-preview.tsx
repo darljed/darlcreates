@@ -12,13 +12,17 @@ import type { DraftPayload } from "@/lib/ai/draft-types";
 
 export type PreviewImage = { url: string; alt: string; kind: "real" | "ai"; isCover: boolean };
 
-export function PostingPreview({ name, price, payload, images, shopName }: {
+export function PostingPreview({ name, price, payload, images, shopName, pricePlaceholder = "price to set", blurbPlaceholder = "The description the AI writes (or yours) shows here." }: {
   name: string;
   /** The price as the owner typed it, e.g. "249" (empty until they or the AI set one). */
   price: string;
   payload: DraftPayload;
   images: PreviewImage[];
   shopName: string;
+  /** Shown when no price is set (a product chat without a proposal still shows the shop's price state). */
+  pricePlaceholder?: string;
+  /** Shown when there is no proposed copy yet. */
+  blurbPlaceholder?: string;
 }) {
   const main = images[0];
   const rest = images.slice(1, 5);
@@ -50,8 +54,8 @@ export function PostingPreview({ name, price, payload, images, shopName }: {
         <div className="min-w-0 space-y-1">
           <p className="text-[10px] tracking-wide text-amber-600">★★★★★ <span className="font-medium text-muted-foreground">new</span></p>
           <h3 className="truncate text-lg font-extrabold leading-tight">{name || "Untitled product"}</h3>
-          <p className="text-sm font-extrabold text-primary">{price.trim() ? `₱${price.trim()}` : "price to set"}</p>
-          {desc ? <p className="text-xs leading-relaxed text-muted-foreground">{desc}</p> : <p className="text-xs italic text-muted-foreground/70">The description the AI writes (or yours) shows here.</p>}
+          <p className="text-sm font-extrabold text-primary">{price.trim() ? `₱${price.trim()}` : pricePlaceholder}</p>
+          {desc ? <p className="text-xs leading-relaxed text-muted-foreground">{desc}</p> : <p className="text-xs italic text-muted-foreground/70">{blurbPlaceholder}</p>}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] text-muted-foreground">
             {payload.copy?.tags.slice(0, 5).map((t) => <span key={t} className="rounded-full bg-muted px-2 py-0.5 font-semibold">{t}</span>)}
           </div>

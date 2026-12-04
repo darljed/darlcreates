@@ -20,8 +20,13 @@ browser drives one by one, so the owner watches a checklist move instead of wait
 3. The review screen is a storefront-style **posting preview** rendered live from the draft (`posting-preview.tsx`,
    cover first), above the editable listing, the pictures panel and "Create the product".
 
-The chat stays live throughout; messages sent while the package builds run after it finishes. Once the product is
-created, the studio continues exactly as before (designs/options approval cards, AI images tab).
+The chat stays live throughout; messages sent while the package builds run after it finishes.
+
+**One layout for every chat.** New-product and existing-product chats share the same screen: the review column on the
+left (posting preview, listing, pictures, publish) and the chat on the right. What changes with a product is only what
+appears in the review column: the **Ready-made designs** panel (3D preview, presets) and the **AI images** gallery tab
+exist only once the product exists, and the preview then reflects the shop's product plus what the chat proposes
+(placeholders say so when nothing is proposed yet). Approval cards for designs and options still arrive in the chat.
 
 ## The rule
 The AI only ever *drafts*. Nothing it makes reaches the shop until a person presses **Approve**, and even then the product is created
