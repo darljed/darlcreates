@@ -18,6 +18,7 @@ import {
   type SiteInfo,
 } from "./site-content-schema";
 import { parseShippingConfig, shippingConfigSchema, type ShippingConfig } from "./shipping";
+import { buildEmailTemplatesDoc, parseEmailTemplates, type EmailTemplatesDoc } from "./email-templates";
 import { z } from "zod";
 
 /**
@@ -102,6 +103,23 @@ export async function saveLegal(
   await upsert(key, data, userId);
   return data;
 }
+
+// ---- email templates ----
+export const EMAILS_KEY = "emails";
+
+export async function loadEmailTemplates(key = EMAILS_KEY): Promise<EmailTemplatesDoc> {
+  const raw = await loadRaw(key);
+  return raw === undefined ? parseEmailTemplates(undefined) : parseEmailTemplates(raw);
+}
+
+/** Validate (variables, banned wording) and upsert. Throws on invalid input — the action turns that into an error. */
+export async function saveEmailTemplates(input: unknown, userId: string | null, key = EMAILS_KEY): Promise<EmailTemplatesDoc> {
+  const data = buildEmailTemplatesDoc(input);
+  await upsert(key, data, userId);
+  return data;
+}
+
+export const resetEmailTemplates = (key = EMAILS_KEY) => resetContent(key);
 
 // ---- editor metadata ----
 export type DocMeta = { updatedAt: Date; updatedByName: string | null } | null;

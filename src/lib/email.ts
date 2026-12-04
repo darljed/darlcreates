@@ -3,7 +3,12 @@ import nodemailer, { type Transporter } from "nodemailer";
 /**
  * Order email notifications. Degrades gracefully: if SMTP isn't configured,
  * logs to the server console (dev) instead of throwing. Never blocks a mutation.
+ * Wording is templated: every email is defined in lib/email-templates.ts (registry + rendering) and may be overridden
+ * by the owner in Admin → Email templates (the `emails` document of site_content).
  */
+import { loadEmailTemplates } from "./site-content-store";
+import { renderTemplate, templateById, type RenderedEmail, type TemplateId } from "./email-templates";
+
 const host = process.env.SMTP_HOST;
 const port = Number(process.env.SMTP_PORT ?? "587");
 const smtpUser = process.env.SMTP_USER;
@@ -38,21 +43,15 @@ export async function sendEmail(to: string, subject: string, text: string) {
   }
 }
 
-export const orderEmails = {
-  placed: (orderNo: string, totalPhp: string) => ({
-    subject: `Order ${orderNo} received`,
-    text: `Thanks! We received your order ${orderNo} (${totalPhp}). Please complete GCash payment and submit your reference number so we can start printing.`,
-  }),
-  paymentVerified: (orderNo: string) => ({
-    subject: `Payment verified for ${orderNo}`,
-    text: `Your payment for order ${orderNo} is verified. We're starting production — you'll get another update when it ships.`,
-  }),
-  paymentRejected: (orderNo: string, reason: string) => ({
-    subject: `Payment issue for ${orderNo}`,
-    text: `We couldn't verify the payment for order ${orderNo}: ${reason}. Please re-check and submit your GCash reference again.`,
-  }),
-  shipped: (orderNo: string, carrier: string, tracking: string) => ({
-    subject: `Order ${orderNo} shipped`,
-    text: `Your order ${orderNo} is on the way via ${carrier}. Tracking: ${tracking}.`,
-  }),
-};
+/**
+ * Send one order email: the owner's template (or the default) rendered with the given variables.
+ * Never sends to a missing address; never blocks the caller.
+ */
+export async function sendOrderEmail(to: string | null | undefined, id: TemplateId, vars: Record<string, string> = {}): Promise<void> {
+  if (!to) return;
+  const doc = await loadEmailTemplates();
+  const def = templateById(id);
+  const saved = doc.templates[id];
+  const text: RenderedEmail = renderTemplate(saved ?? { subject: def.defaultSubject, body: def.defaultBody }, vars);
+  await sendEmail(to, text.subject, text.body);
+}

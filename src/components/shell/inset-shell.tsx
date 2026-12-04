@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   BadgeDollarSign, Boxes, Calculator, ClipboardList, NotebookPen, FileText, Home, LayoutDashboard, MapPin, Menu, Package,
-  Image as ImageIcon, Palette, PanelLeftClose, Users, PanelLeftOpen, Receipt, Scale, Settings, ShoppingBag, Sparkles, Star, Store, Truck, User,
+  Image as ImageIcon, Palette, PanelLeftClose, Users, PanelLeftOpen, Receipt, Scale, Settings, ShoppingBag, Sparkles, Star, Store, Truck, User, Mail,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ const ICONS = {
   reviews: Star, content: FileText, store: Store, cart: ShoppingBag, account: User, address: MapPin,
   receipt: Receipt, home: Home, legal: Scale, image: ImageIcon, users: Users, palette: Palette,
   calculator: Calculator, inventory: Boxes, sales: NotebookPen, truck: Truck, sparkles: Sparkles, settings: Settings,
+  mail: Mail,
 } satisfies Record<string, LucideIcon>;
 export type IconName = keyof typeof ICONS;
 

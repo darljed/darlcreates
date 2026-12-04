@@ -59,6 +59,7 @@ Three surfaces share one root layout (`layout.tsx`: fonts, `<Toaster>`, metadata
 | `/clicker-examples/*.jpg` | (static files in `public/clicker-examples`) before / after examples for the picture chooser |
 | `/admin/ai` | Product studio: one chat per product (`?product=<id>`, or `?draft=<id>` for a product not created yet): listing, mockups, price, designs and options |
 | `/admin/ai/settings` | AI settings: OpenRouter and Ollama Cloud keys (encrypted, write-only), model selector, test |
+| `/admin/emails` | Email templates: every email the shop sends, editable with {{variables}}, preview, test send, restore; [email-templates.md](../docs/email-templates.md) |
 | `/admin/ai` | Product studio's right side has two tabs: "Listing & pictures" (the review panels) and "AI images" (the product's generated pictures), see [image-gallery.md](../docs/image-gallery.md) |
 | `/admin/estimator` | Workshop: the price estimator (cost + three prices), saved estimates, "save as product" |
 | `/admin/inventory` | Workshop: parts, purchase lots, stock adjustments and history |
@@ -86,7 +87,7 @@ Three surfaces share one root layout (`layout.tsx`: fonts, `<Toaster>`, metadata
 
 ### Server Action files (all start with `"use server"`; list in [api-routes.md](./api-routes.md))
 
-`(admin)/admin/agent/actions.ts`, `(admin)/admin/ai/actions.ts`, `(admin)/admin/ai/image-actions.ts`, `(admin)/admin/ai/settings/actions.ts`, `(admin)/admin/colours/actions.ts`, `(shop)/clicker/actions.ts`, `(shop)/cart/actions.ts`, `(shop)/checkout/actions.ts`, `(shop)/consent/actions.ts`, `(shop)/products/[slug]/review-actions.ts`, `(portal)/orders/actions.ts`, `(portal)/account/actions.ts`, `(admin)/admin/orders/actions.ts`, `(admin)/admin/products/actions.ts`, `(admin)/admin/products/preset-actions.ts`, `(admin)/admin/products/costing-actions.ts`, `(admin)/admin/estimator/actions.ts`, `(admin)/admin/inventory/actions.ts`, `(admin)/admin/sales/actions.ts`, `(admin)/admin/shipping/actions.ts`, `(admin)/admin/users/actions.ts`, `(admin)/admin/content/actions.ts`.
+`(admin)/admin/agent/actions.ts`, `(admin)/admin/ai/actions.ts`, `(admin)/admin/ai/image-actions.ts`, `(admin)/admin/ai/settings/actions.ts`, `(admin)/admin/colours/actions.ts`, `(shop)/clicker/actions.ts`, `(shop)/cart/actions.ts`, `(shop)/checkout/actions.ts`, `(shop)/consent/actions.ts`, `(shop)/products/[slug]/review-actions.ts`, `(portal)/orders/actions.ts`, `(portal)/account/actions.ts`, `(admin)/admin/orders/actions.ts`, `(admin)/admin/products/actions.ts`, `(admin)/admin/products/preset-actions.ts`, `(admin)/admin/products/costing-actions.ts`, `(admin)/admin/emails/actions.ts`, `(admin)/admin/estimator/actions.ts`, `(admin)/admin/inventory/actions.ts`, `(admin)/admin/sales/actions.ts`, `(admin)/admin/shipping/actions.ts`, `(admin)/admin/users/actions.ts`, `(admin)/admin/content/actions.ts`.
 
 ## Libraries (`src/lib`)
 
@@ -110,7 +111,8 @@ Rule: files marked **pure** or **service** use no `next/*`, so scripts and tests
 | `catalog.ts` | Cached storefront product reads (`products`, `product:<slug>` tags); a product carries its tags, design mode and resolved presets |
 | `color-name.ts` | **Pure.** Plain-English name for a hex colour ("Pink", "Dark green"), used to label swatches made from filament colours |
 | `customer-images.ts` | Proof that a customer-uploaded image is theirs, exists, is small enough and is a real image |
-| `email.ts` | Order emails (placed, verified, rejected, shipped); logs instead of sending when SMTP is not set |
+| `email.ts` | Order emails: `sendOrderEmail` renders the owner's template (or the built-in) with the order's variables and sends via SMTP; logs instead of sending when SMTP is not set |
+| `email-templates.ts` | **Pure.** The email template registry (the four emails, their variables with samples, built-in wording), `renderTemplate` ({{vars}} replaced, unknown tokens removed), the saved-document schema (merge over defaults, unknown variable or banned wording refused) |
 | `files.ts` | Decides whether a storage key may be served publicly |
 | `image-size.ts` | **Pure.** Reads PNG/JPEG/WebP pixel size from the first bytes |
 | `legal-format.ts` | **Pure.** Legal-text parser and the editor toolbar's text transforms (rejects unsafe links) |
@@ -318,6 +320,7 @@ Rule: files marked **pure** or **service** use no `next/*`, so scripts and tests
 |---|---|
 | `admin-account-menu.tsx` | Name, email and sign-out in the sidebar and top bar |
 | `clicker/picture-mode-chooser.tsx` | After a picture is chosen (AI on): three cards with before / after examples (keep, flat colours, 2-colour portrait); AI cards need sign-in |
+| `email-templates-editor.tsx` | Email templates editor: one panel per email (subject, body, click-to-insert {{variable}} chips, preview with example values), Save all, per-template test send and restore, restore-all |
 | `colour-inventory-editor.tsx` | Admin Colours page: swatch + name rows, add / remove, save, "stop limiting colours" |
 | `branding-editor.tsx` | Six logo upload slots with previews |
 | `location-picker.tsx` | Province -> city -> barangay dropdowns from the PSGC files (checkout, admin address editing) |
@@ -397,6 +400,7 @@ Run with `npx tsx scripts/<name>.ts`. Usage and what each test covers: [testing.
 | `test-shipping.ts` | Shipping: the rate math, saved settings, real orders (fee, snapshot, forged locations refused) (needs the database) |
 | `test-workshop.ts` | Workshop: the costing model, inventory ledger, product costing, the off-site sales, online-order stock, estimates, summaries (needs the database) |
 | `test-agent.ts` | Admin agent: tools, privacy of read tools, previews, loop with a scripted model, page context, approval guards (needs the database) |
+| `test-email-templates.ts` | Email templates: the registry (variables and banned wording), rendering, the saved-document rules, and the store round-trip (needs the database) |
 | `test-options-agent.ts` | The option tools: registry, previews against a real product (words to real options and colours, refusals), the agent loop limited to them (proposals only, other tools refused), stale-data refusal (needs the database) |
 | `test-ai-studio.ts` | Product studio chat: image-model list parsing, old drafts still load, the loop with a fake model and fake image model, refusals and limits, one chat per product (product tools only once it exists, always on its product, cards on the turn), locked writes (needs the database) |
 | `test-image-studio.ts` | Image gallery: the preset prompts (cover with the name overlay, the others keep the real product), one generation with fake image model and storage (gallery row records cost and model, vision guard, per-product cap), the standard set, and the on/off-the-product, cover, alt-text and delete actions against `product_photos` (needs the database) |

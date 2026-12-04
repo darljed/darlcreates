@@ -157,6 +157,14 @@ Last updated: 2026-11-22
 | `imageDeleteAction` | Delete a generated picture: the gallery row and the stored file. Refused while it is on the product |
 | `imageAltAction` | One alt sentence from the chat model (it must have vision), saved on the gallery row and the linked `product_photos` row |
 
+## Email templates Server Actions (admin only; `(admin)/admin/emails/actions.ts`)
+| Action | Notes |
+|---|---|
+| `saveEmailTemplatesAction` | The editor's full working copy for the four emails; checked again on the server (every `{{variable}}` must be one the template declares, no banned wording), stored as the `emails` site-content document. A refused save changes nothing |
+| `resetEmailTemplateAction` | One template back to the shop's built-in wording (the others keep their overrides) |
+| `sendTemplateTestAction` | Sends one template to the owner's own email with the example values (printed to the server console when SMTP is not set up) |
+| `resetEmailTemplatesAction` | Discard every override; all built-in wording |
+
 ## Admin agent Server Actions (admin only)
 | Action | File | Notes |
 |---|---|---|

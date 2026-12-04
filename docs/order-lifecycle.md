@@ -90,4 +90,4 @@ Reserved, unused columns: `orders.or_number`, `orders.vat_cents`.
 | Payment rejected | Payment issue for … (includes the reason) |
 | Order shipped | Order … shipped (courier and tracking) |
 
-Plain-text, best-effort. With no SMTP settings they are printed in the server console. Wording lives in `src/lib/email.ts`.
+Plain-text, best-effort. With no SMTP settings they are printed in the server console. The wording is the owner's email templates (Admin → Email templates, [email-templates.md](./email-templates.md)) merged over the built-in wording in `src/lib/email-templates.ts`; the senders call `sendOrderEmail` in `src/lib/email.ts`.

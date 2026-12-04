@@ -8,13 +8,13 @@ import { shipments, users } from "@/db/schema";
 import { requireAdmin } from "@/lib/session";
 import type { OrderStatus } from "@/lib/orders";
 import { rejectPayment, saveShipment, transitionOrder, verifyPayment } from "@/lib/order-service";
-import { sendEmail, orderEmails } from "@/lib/email";
+import { sendOrderEmail } from "@/lib/email";
 
 type Result = { ok: true } | { ok: false; error: string };
 
-async function emailFor(userId: string): Promise<string | null> {
-  const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
-  return u?.email ?? null;
+async function emailFor(userId: string): Promise<{ email: string; name: string } | null> {
+  const [u] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
+  return u ? { email: u.email, name: u.name.split(" ")[0] || "there" } : null;
 }
 
 const verifySchema = z.object({ paymentId: z.string().uuid() });
@@ -31,11 +31,8 @@ export async function verifyPaymentAction(input: unknown): Promise<Result> {
   revalidatePath("/admin/payments");
   revalidatePath("/admin/orders");
   revalidatePath(`/orders/${res.orderNo}`);
-  const email = await emailFor(res.customerId);
-  if (email) {
-    const m = orderEmails.paymentVerified(res.orderNo);
-    await sendEmail(email, m.subject, m.text);
-  }
+  const who = await emailFor(res.customerId);
+  await sendOrderEmail(who?.email, "payment_verified", { customer_name: who?.name ?? "there", order_number: res.orderNo });
   return { ok: true };
 }
 
@@ -54,11 +51,8 @@ export async function rejectPaymentAction(input: unknown): Promise<Result> {
 
   revalidatePath("/admin/payments");
   revalidatePath(`/orders/${res.orderNo}`);
-  const email = await emailFor(res.customerId);
-  if (email) {
-    const m = orderEmails.paymentRejected(res.orderNo, parsed.data.reason);
-    await sendEmail(email, m.subject, m.text);
-  }
+  const who = await emailFor(res.customerId);
+  await sendOrderEmail(who?.email, "payment_rejected", { customer_name: who?.name ?? "there", order_number: res.orderNo, reason: parsed.data.reason });
   return { ok: true };
 }
 
@@ -82,11 +76,8 @@ export async function transitionOrderAction(input: unknown): Promise<Result> {
 
   if (parsed.data.to === "shipped") {
     const [ship] = await db.select().from(shipments).where(eq(shipments.orderId, parsed.data.orderId)).limit(1);
-    const email = await emailFor(res.customerId);
-    if (email) {
-      const m = orderEmails.shipped(res.orderNo, ship?.carrier || "courier", ship?.trackingNo || "N/A");
-      await sendEmail(email, m.subject, m.text);
-    }
+    const who = await emailFor(res.customerId);
+    await sendOrderEmail(who?.email, "shipped", { customer_name: who?.name ?? "there", order_number: res.orderNo, carrier: ship?.carrier || "courier", tracking: ship?.trackingNo || "N/A" });
   }
   return { ok: true };
 }
