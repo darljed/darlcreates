@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import { placeOrder, submitGcashReference } from "@/lib/order-service";
-import { sendEmail, orderEmails } from "@/lib/email";
+import { sendOrderEmail } from "@/lib/email";
 import { formatPHP } from "@/lib/money";
 
 export type PlaceOrderState = { error: string | null };
@@ -38,8 +38,7 @@ export async function placeOrderAction(
   revalidatePath("/orders");
   revalidatePath("/account");
 
-  const placed = orderEmails.placed(res.orderNo, formatPHP(res.totalCents));
-  await sendEmail(user.email, placed.subject, placed.text);
+  await sendOrderEmail(user.email, "placed", { customer_name: user.name?.split(" ")[0] || "there", order_number: res.orderNo, total: formatPHP(res.totalCents) });
 
   redirect(`/orders/${res.orderNo}`);
 }

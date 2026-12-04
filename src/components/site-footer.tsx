@@ -27,6 +27,11 @@ export async function SiteFooter() {
         <nav aria-label="Explore" className="text-sm">
           <h2 className="mb-3 font-bold">Explore</h2>
           <ul className="space-y-2">
+            <li>
+              <Link href="/how-to-order" className={linkClass}>
+                How to order
+              </Link>
+            </li>
             {links.map((l, i) => (
               <li key={`${l.href}-${i}`}>
                 <CmsLink href={l.href} className={linkClass}>

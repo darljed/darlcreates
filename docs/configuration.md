@@ -41,6 +41,7 @@ production server; the dev server reloads some changes on its own, but restart i
 |---|---|---|---|
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | Mail server login. **All three** are needed | `src/lib/email.ts` | Emails are printed to the server console instead of sent (`[email:dev] to=… subject=…`). Nothing fails. |
 | `SMTP_PORT` | Default `587`. Port `465` switches on TLS | `src/lib/email.ts` | defaults to 587 |
+| `BETTER_AUTH_URL` (already required) | also the origin for links and the logo inside emails (`src/lib/seo.ts` absoluteUrl) | `src/lib/email.ts` | No extra configuration needed beyond the auth value; wrong origin = broken logo images in inboxes |
 | `EMAIL_FROM` | Sender, default `Darl Creates <no-reply@darlcreates.local>` | `src/lib/email.ts` | uses the default (replace it before real use) |
 
 Sending is best-effort: a failed send is logged and never blocks an order, payment or shipment change.

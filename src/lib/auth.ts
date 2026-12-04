@@ -4,6 +4,7 @@ import { nextCookies } from "better-auth/next-js";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { sendOrderEmail } from "@/lib/email";
 
 /**
  * BetterAuth server instance. Google OAuth only (per project decision).
@@ -51,6 +52,14 @@ export const auth = betterAuth({
         before: async (session) => {
           const [u] = await db.select({ blockedAt: schema.users.blockedAt }).from(schema.users).where(eq(schema.users.id, session.userId)).limit(1);
           if (u?.blockedAt) return false;
+        },
+      },
+    },
+    // A brand-new account gets the welcome email: how to order, start to finish (wording in lib/email-templates.ts).
+    user: {
+      create: {
+        after: async (user) => {
+          void sendOrderEmail(user.email, "welcome", { customer_name: user.name.split(" ")[0] || "there" }).catch((e) => console.warn("welcome email failed:", e));
         },
       },
     },
