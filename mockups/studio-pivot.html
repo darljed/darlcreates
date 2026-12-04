@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Product Studio — Pivot Mockup</title>
+<style>
+  :root {
+    /* the app's design-system tokens (globals.css, hex-accurate) */
+    --page: #F4F2EA; --card2: #FFFFFF; --ink: #0D0F18; --primary: #0077A5;
+    --tint: #E2EFF7; --muted: #545C63; --border: #E3E2D9; --amber: #92600A; --amberbg: #FDF3D7;
+    --green: #1B7A3D; --greenbg: #E4F4E9;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--font-sans, 'Segoe UI', system-ui, sans-serif); color: var(--ink); padding: 4px 2px 2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .screen-label { margin: 6px 0 5px; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary); }
+  .screen-label span { color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0; }
+  /* browser chrome */
+  .browser { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--card2); box-shadow: 0 2px 10px rgba(13,15,24,.06); }
+  .chrome { background: var(--tint); padding: 6px 12px; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #c3ccd2; }
+  .url { background: #fff; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; color: var(--muted); padding: 3px 10px; flex: 0 1 auto; }
+  .body { padding: 9px; }
+
+  /* step rail */
+  .steps { display: flex; gap: 6px; align-items: center; margin-bottom: 7px; font-size: 12.5px; font-weight: 600; }
+  .step { display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: #fff; }
+  .step .n { width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-size: 10px; }
+  .step.done { color: var(--green); border-color: var(--green); background: var(--greenbg); }
+  .step.done .n { background: var(--green); border-color: var(--green); color: #fff; }
+  .step.here { color: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,119,165,.13); }
+  .step.here .n { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .arrow { color: var(--border); }
+
+  /* generic bits */
+  .panel { border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  .panel-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 11px; border-bottom: 1px solid var(--border); }
+  .panel-h b { font-size: 14px; }
+  .panel-h .d { color: var(--muted); font-size: 12px; }
+  .panel-b { padding: 10px; }
+  label.f { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin: 0 0 4px; }
+  input.t, textarea.t, .fake-sel { width: 100%; border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font: inherit; font-size: 13px; background: #fff; color: var(--ink); }
+  textarea.t { resize: none; }
+  .btn { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 999px; padding: 9px 20px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  .btn.primary { background: var(--primary); color: #fff; }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--ink); font-weight: 600; }
+  .btn.sm { padding: 6px 13px; font-size: 12px; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--page); border-radius: 999px; padding: 4px 11px; font-size: 11.5px; font-weight: 600; }
+  .tag { background: var(--tint); color: #065A7A; border: 0; }
+  .warn { background: var(--amberbg); color: var(--amber); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; }
+  .kpi { font-size: 12px; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+
+  /* photos uploader */
+  .drop { border: 1.5px dashed #B9C6CE; border-radius: 10px; padding: 9px; text-align: center; background: #FBFBF7; }
+  .drop .big { font-size: 26px; color: var(--primary); }
+  .thumbs { display: flex; gap: 6px; margin-top: 6px; }
+  .th { width: 46px; height: 46px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border); position: relative; }
+  .th.x::after { content: '✕'; position: absolute; top: -6px; right: -6px; background: #fff; border: 1px solid var(--border); border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; font-size: 9px; color: var(--muted); }
+  .ph1 { background: linear-gradient(135deg,#f9a8d4,#ec4899 70%,#8b5cf6); }
+  .ph2 { background: linear-gradient(135deg,#fde68a,#f97316); }
+  .ph3 { background: linear-gradient(135deg,#bae6fd,#0077A5); }
+
+  /* working / result */
+  .thinking { display: flex; flex-direction: column; gap: 6px; }
+  .tline { display: flex; gap: 9px; align-items: center; font-size: 13px; color: var(--muted); }
+  .tline .sp { width: 15px; height: 15px; border-radius: 50%; border: 2.5px solid var(--tint); border-top-color: var(--primary); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .tline.ok .sp { border: 0; background: var(--green); color: #fff; font-size: 9px; display: grid; place-items: center; animation: none; }
+  .tline.ok { color: var(--ink); }
+
+  /* storefront preview */
+  .storeframe { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card2); }
+  .storehead { background: #fff; border-bottom: 1px solid var(--border); padding: 8px 14px; display: flex; gap: 14px; font-size: 11px; font-weight: 700; color: var(--muted); align-items: center; }
+  .storehead .logo { color: var(--primary); font-weight: 800; font-size: 13px; }
+  .pdp { display: grid; grid-template-columns: 132px 1fr; gap: 10px; padding: 9px; }
+  .gal { display: flex; flex-direction: column; gap: 7px; }
+  .gal .main { width: 132px; height: 132px; border-radius: 10px; border: 1px solid var(--border); background: linear-gradient(135deg,#bae6fd,#0077A5); position: relative; }
+  .galrow { display: flex; gap: 6px; }
+  .galth { width: 42px; height: 42px; border-radius: 7px; border: 1.5px solid var(--primary); background: linear-gradient(135deg,#bae6fd,#0077A5); }
+  .galth.dim { border-color: var(--border); background: linear-gradient(135deg,#f9a8d4,#ec4899); }
+  .pdp h2 { font-size: 16px; font-weight: 800; }
+  .price { color: var(--primary); font-weight: 800; font-size: 14px; margin-top: 2px; }
+  .stars { color: #d4a017; font-size: 11px; letter-spacing: 1px; }
+  .pdp p.desc { font-size: 10.5px; color: var(--muted); line-height: 1.55; margin-top: 6px; }
+  .swatch { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border); display: inline-block; }
+  .addcart { margin-top: 10px; background: var(--primary); color: #fff; border-radius: 999px; padding: 8px 16px; font-size: 12px; font-weight: 700; display: inline-block; }
+
+  /* chat */
+  .chat { display: flex; flex-direction: column; height: 100%; }
+  .msgs { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 5px; padding: 8px; background: #FBFBF7; }
+  .m { max-width: 88%; padding: 6px 10px; border-radius: 11px; font-size: 12px; line-height: 1.5; }
+  .m.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
+  .m.ai { align-self: flex-start; background: var(--card2); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .composer { border-top: 1px solid var(--border); padding: 8px; display: flex; gap: 7px; }
+  .composer input { flex: 1; }
+  .send { background: var(--primary); color: #fff; border-radius: 8px; width: 34px; display: grid; place-items: center; font-size: 13px; }
+  .idea { border: 1px solid var(--border); border-radius: 999px; background: var(--card2); font-size: 10.5px; padding: 3px 9px; color: var(--muted); }
+
+  .badge { font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+  .b-on { background: var(--greenbg); color: var(--green); }
+  .b-off { background: var(--amberbg); color: var(--amber); }
+  .b-cover { background: var(--ink); color: #fff; }
+
+  .col-3 { display: grid; grid-template-columns: 1.02fr 1fr; gap: 10px; align-items: start; }
+  .note { margin-top: 5px; background: var(--card2); border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: 8px; padding: 10px 13px; font-size: 12px; color: var(--muted); }
+  .note b { color: var(--ink); }
+  .storeframe, .browser { background: var(--card2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Product Studio — the pivot</h1>
+  <p class="sub">Form-first product creation: brief → AI builds the whole marketing package → you review a real posting draft → chat stays for refinements.</p>
+
+  <!-- ============ SCREEN 1 ============ -->
+  <div class="screen-label">Screen 1 · The entrypoint — <span>what you see when you press “New product”</span></div>
+  <div class="browser">
+    <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">…/admin/ai</span></div>
+    <div class="body">
+      <div class="steps">
+        <div class="step here"><span class="n">1</span> The brief</div><span class="arrow">→</span>
+        <div class="step"><span class="n">2</span> Studio builds it</div><span class="arrow">→</span>
+        <div class="step"><span class="n">3</span> Review & refine</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-h"><b>Start a new product</b><span class="d">Three fields is all the studio needs — it asks for more only if something is missing.</span></div>
+        <div class="panel-b" style="display:grid; gap:8px;">
+          <div class="grid2">
+            <div>
+              <label class="f">Product name</label>
+              <input class="t" value="Pickleball Fidget Clicker Keychain" />
+            </div>
+            <div>
+              <label class="f">Category <span style="font-weight:400">(optional — the AI can tell)</span></label>
+              <input class="t fake-sel" value="Fidget · Keychains ▾" />
+            </div>
+          </div>
+          <div>
+            <label class="f">What is it? <span style="font-weight:400">— a short description in your own words</span></label>
+            <textarea class="t" rows="2">A fidget clicker shaped like a tiny pickleball paddle, with a real keyboard switch inside. Made for players who click it between points. Can take a name or number on the cap.</textarea>
+          </div>
+          <div>
+            <label class="f">Photos of the real print <span style="font-weight:400">(1–6 — the studio needs at least one real photo to work from)</span></label>
+            <div class="drop">
+              <div class="big">⇪</div>
+              <div style="font-size:13px; font-weight:600; margin-top:2px;">Drop photos here, or click to choose</div>
+              <div class="hint">JPEG / PNG / WebP, up to 5 MB each</div>
+            </div>
+            <div class="thumbs">
+              <div class="th ph1 x" title="the real print, pink/purple"></div>
+              <div class="th ph2 x" title="detail of the switch"></div>
+              <div class="th ph3 x" title="held in hand"></div>
+              <div style="width:46px;height:46px;border-radius:9px;border:1.5px dashed #B9C6CE;display:grid;place-items:center;color:#B9C6CE;font-size:20px;">+</div>
+            </div>
+          </div>
+          <div class="row" style="justify-content:space-between;">
+            <div class="hint">Optionally attach the 3MF/STL later — the 3D viewer and size facts come from it.</div>
+            <div class="row">
+              <span class="kpi">Est. AI spend for a full package: <b>~$0.05–0.15</b></span>
+              <button class="btn primary">Build the marketing package →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 2 ============ -->
+  <div class="screen-label">Screen 2 · While it works — <span>a progress view instead of a silent chat wait (same run underneath)</span></div>
+  <div class="browser">
+    <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">…/admin/ai?draft=…</span></div>
+    <div class="body">
+      <div class="steps">
+        <div class="step done"><span class="n">✓</span> The brief</div><span class="arrow">→</span>
+        <div class="step here"><span class="n">2</span> Studio builds it</div><span class="arrow">→</span>
+        <div class="step"><span class="n">3</span> Review & refine</div>
+      </div>
+      <div class="panel">
+        <div class="panel-h"><b>Building “Pickleball Fidget Clicker Keychain”</b><span class="d">Nothing is published — this is all a draft until you approve it.</span></div>
+        <div class="panel-b thinking">
+          <div class="tline ok"><span class="sp">✓</span> Looked at your 3 photos — paddle shape, switch detail, hand scale</div>
+          <div class="tline ok"><span class="sp">✓</span> Wrote the listing: name, tagline, description, 5 highlights, 6 tags, SEO</div>
+          <div class="tline"><span class="sp"></span> Making images — cover shot with the product name (1 of 3)</div>
+          <div class="tline"><span class="sp"></span> Suggesting a price from the description (you approve the final one)</div>
+          <div style="height:6px;border-radius:99px;background:var(--tint);overflow:hidden;margin-top:4px;">
+            <div style="width:55%;height:100%;background:var(--primary);"></div>
+          </div>
+          <div class="hint">The chat below already works while this finishes — you can redirect it any time.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SCREEN 3 ============ -->
+  <div class="screen-label">Screen 3 · Review & refine — <span>the posting draft on the left, chat on the right; everything editable before it goes near the shop</span></div>
+  <div class="browser">
+    <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">…/admin/ai?draft=…</span></div>
+    <div class="body">
+      <div class="steps" style="margin-bottom:9px;">
+        <div class="step done"><span class="n">✓</span> The brief</div><span class="arrow">→</span>
+        <div class="step done"><span class="n">✓</span> Studio builds it</div><span class="arrow">→</span>
+        <div class="step here"><span class="n">3</span> Review & refine</div>
+      </div>
+
+      <div class="col-3">
+        <!-- LEFT: posting draft -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="panel">
+            <div class="panel-h">
+              <b>The posting, as customers will see it</b>
+              <span class="hint">auto-updates as you edit or chat</span>
+            </div>
+            <div class="storeframe">
+              <div class="storehead"><span class="logo">Darl Creates</span><span>Shop</span><span>My Orders</span><span>Cart</span></div>
+              <div class="pdp">
+                <div class="gal">
+                  <div class="main"><span style="position:absolute;left:8px;bottom:8px;" class="badge b-cover">cover</span></div>
+                  <div class="galrow"><div class="galth"></div><div class="galth dim"></div><div class="galth" style="border-color:var(--border);background:#fff;display:grid;place-items:center;color:#B9C6CE;">+</div></div>
+                </div>
+                <div>
+                  <div class="stars">★★★★★ <span style="color:var(--muted)">new</span></div>
+                  <h2>Pickleball Fidget Clicker Keychain</h2>
+                  <div class="price">₱249.00</div>
+                  <p class="desc">A fidget clicker built like a tiny pickleball paddle — real keyboard-switch click, prints in two colours, takes your name or number on the cap. Click it between points; clip it on your bag after.</p>
+                  <div style="margin-top:8px; display:flex; gap:5px; align-items:center; font-size:11px; color:var(--muted);">
+                    Colour <span class="swatch" style="background:#ec4899"></span><span class="swatch" style="background:#111827"></span><span class="swatch" style="background:#f8fafc"></span>
+                  </div>
+                  <span class="addcart">Add to cart</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-b" style="border-top:1px solid var(--border);">
+              <div class="row" style="justify-content:space-between;">
+                <div class="row" style="gap:6px;">
+                  <span class="chip">7 pictures</span><span class="chip">2 real · 5 AI</span>
+                  <span class="badge b-on">4 on product</span><span class="badge b-off">3 in gallery</span>
+                </div>
+                <span class="kpi">AI spend so far: <b>$0.11</b></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-h"><b>Listing details</b><span class="d">every field editable — or tell the chat what to change</span></div>
+            <div class="panel-b" style="display:grid; gap:7px;">
+              <div class="grid2">
+                <div><label class="f">Tagline</label><input class="t" value="Click it between points." /></div>
+                <div><label class="f">Price (₱) <span style="color:var(--primary); font-weight:700;">AI suggests 249</span></label><input class="t" value="249" /></div>
+              </div>
+              <div><label class="f">Description</label><textarea class="t" rows="2">A fidget clicker built like a tiny pickleball paddle — real keyboard-switch click, prints in two colours, takes your name or number on the cap.</textarea></div>
+              <div class="grid2">
+                <div><label class="f">Highlights <span style="font-weight:400">(one per line)</span></label><textarea class="t" rows="2">Real MX switch click
+Two-colour print
+Name or number on the cap
+Clips to any bag</textarea></div>
+                <div>
+                  <div><label class="f">Tags</label><input class="t" value="pickleball, fidget, keychain, clicker, gift" /></div>
+                  <div style="margin-top:6px;"><label class="f">Category</label><input class="t" value="fidget" /></div>
+                  <div class="hint" style="margin-top:5px;">+ SEO title & meta description (generated, editable)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-h"><b>Publish</b><span class="d">nothing exists in the shop until this</span></div>
+            <div class="panel-b">
+              <div class="row" style="justify-content:space-between;">
+                <div class="warn" style="flex:1;">No 3D file yet — created without the 3D viewer (add it later).</div>
+                <div class="row">
+                  <button class="btn ghost">Save as draft</button>
+                  <button class="btn primary">Create product ✓</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: chat -->
+        <div class="panel" style="height:352px;">
+          <div class="panel-h"><b>Chat — refine anything</b><span class="d">“make the cover say the name in script font”</span></div>
+          <div class="chat">
+            <div class="msgs">
+              <div class="m user">Pickleball fidget clicker keychain — here are 3 photos. It has a real keyboard switch inside.</div>
+              <div class="m ai">Built your package: listing (₱249 suggested), a cover with the name overlay, a studio shot and a lifestyle shot — all from your real photos. Check the preview on the left.</div>
+              <div class="m user">The description is too long. Make it 2 sentences, and mention it's printed to order.</div>
+              <div class="m ai">Shortened it and added “printed to order” — the preview is updated.</div>
+              <div class="m user">Make the cover with the name in script font, warm light.</div>
+              <div class="m ai">Regenerating the cover with the script overlay…</div>
+              <div class="m user">What about ₱199?</div>
+              <div class="m ai">₱199 works — about 38% over your material cost. I've set it; the preview shows it.</div>
+            </div>
+            <div style="padding:0 10px 6px; display:flex; gap:5px; flex-wrap:wrap;">
+              <span class="idea">Make 2 more lifestyle shots</span>
+              <span class="idea">Suggest 3 colour designs</span>
+              <span class="idea">Write the meta description</span>
+            </div>
+            <div class="composer">
+              <input class="t" placeholder="Ask for any change…" />
+              <div class="send">➤</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>What stays from today:</b> the chat engine, the draft snapshot, the AI-images gallery tab, the approval cards for designs/options once a product exists, and the product editor. What changes: the <b>entry</b> (a brief form instead of a blank chat), the <b>review surface</b> (a live storefront preview instead of raw form fields), and <b>one button that orchestrates the whole first pass</b> instead of you asking for each piece.
+  </div>
+</div>
+</body>
+</html>

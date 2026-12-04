@@ -21,8 +21,10 @@ import { CLAIMS, proposeWrite, toolSpecs } from "./agent/run";
 import { toolByName, type Tool } from "./agent/tools";
 import { OPTION_TOOLS } from "./agent/options-tools";
 import { DESIGN_MODE_LABEL, DESIGN_MODES } from "@/lib/presets";
+import { chatImagePrompt } from "./image-presets";
 import { getAiKey, getAiPrefs } from "./settings";
-import { MAX_CHAT_TURNS, MAX_IMAGES_PER_DRAFT, MAX_MOCKUPS_PER_TURN, IMAGE_SCENES, copySchema, customImagePrompt, draftSchema, imagePrompt, modelFacts, parseCopy, type ChatTurn, type DraftPayload } from "./product-copy";
+import { MAX_CHAT_TURNS, MAX_IMAGES_PER_DRAFT, MAX_MOCKUPS_PER_TURN, IMAGE_SCENES, copySchema, draftSchema, modelFacts, parseCopy, type ChatTurn, type DraftPayload } from "./product-copy";
+import { BRIEF_SYSTEM } from "./brief";
 
 export type Draft = { id: string; status: string; payload: DraftPayload };
 
@@ -187,7 +189,7 @@ async function makeMockup(o: { draftId: string; draft: Draft; apiKey: string; im
   const { refs, skipped } = await o.deps.refs(o.photoKeys, 3);
   if (!refs.length) return { ok: false, error: skipped ? "The photos are larger than 3 MB each, which is too big to send to the AI. Upload smaller copies." : "Could not read the photos.", costUsd: 0 };
   const name = productName(o.draft.payload);
-  const prompt = o.scene === "custom" ? customImagePrompt(o.direction || "A clean, attractive product photo.", name) : imagePrompt(o.scene, name, o.direction);
+  const prompt = chatImagePrompt(o.scene, name, o.direction);
   const r = await o.deps.image({ apiKey: o.apiKey, model: o.imageModel, prompt, refs, imageOnly: info?.imageOnly });
   if (!r.ok) return { ok: false, error: r.error, costUsd: 0 };
   const cost = r.costUsd ?? 0;
@@ -204,6 +206,30 @@ async function makeMockup(o: { draftId: string; draft: Draft; apiKey: string; im
     return { ok: false, error: e instanceof Error ? e.message : "Could not save the picture.", costUsd: cost };
   }
   return { ok: true, key, costUsd: cost };
+}
+
+const MOCKUP_LABEL: Record<(typeof IMAGE_SCENES)[number], string> = { hero: "Hero", lifestyle: "Lifestyle", detail: "Detail", cover: "Cover", custom: "Custom" };
+
+/**
+ * One mockup as its own step (the brief flow's "Build the package" runs this once per picture): photos come straight from
+ * the draft, the result is recorded on the draft with its own short assistant line, and the fresh snapshot comes back so
+ * the browser can show progress after every step.
+ */
+export async function makeDraftMockup(o: { draftId: string; scene: (typeof IMAGE_SCENES)[number]; direction?: string; imageModel: string; actorId: string; deps?: Partial<StudioDeps> }): Promise<{ ok: true; key: string; snapshot: Snapshot } | { ok: false; error: string; snapshot: Snapshot | null }> {
+  const deps = { ...realDeps, ...o.deps };
+  const draft = await loadDraft(o.draftId);
+  if (!draft || draft.status !== "draft") return { ok: false, error: "Draft not found.", snapshot: null };
+  const apiKey = await getAiKey("openrouter");
+  if (!apiKey) return { ok: false, error: "Add the OpenRouter key in AI settings first.", snapshot: await snapshotOf(draft) };
+  const m = await makeMockup({ draftId: o.draftId, draft, apiKey, imageModel: o.imageModel, scene: o.scene, direction: o.direction ?? "", photoKeys: draft.payload.photoKeys.slice(0, 3), deps });
+  if (!m.ok) {
+    const after = await loadDraft(o.draftId);
+    return { ok: false, error: m.error, snapshot: after ? await snapshotOf(after) : null };
+  }
+  await updateDraft(o.draftId, (p) => addTurn(p, { role: "assistant", text: `${MOCKUP_LABEL[o.scene]} mockup added to the draft.`, images: [m.key] }));
+  const fresh = await loadDraft(o.draftId);
+  if (!fresh) return { ok: false, error: "The draft could not be loaded after the mockup.", snapshot: null };
+  return { ok: true, key: m.key, snapshot: await snapshotOf(fresh) };
 }
 
 const labelsOf = (p: DraftPayload) => ({ photos: p.photoKeys.map((k, i) => ({ label: `P${i + 1}`, key: k })), mockups: p.images.map((m, i) => ({ label: `M${i + 1}`, ...m })) });
@@ -267,7 +293,7 @@ export async function runStudio(o: { draftId: string; imageModel: string; actorI
     if (t.role === "user" && i === all.length - 1 && seen.refs.length) return { role: "user", content: [{ type: "text" as const, text: `${text}\n\n(The owner's real photos are attached.)` }, ...seen.refs.map((url) => ({ type: "image_url" as const, image_url: { url } }))] } as ChatMessage;
     return { role: t.role, content: text || "(no text)" } as ChatMessage;
   });
-  const messages: ChatMessage[] = [{ role: "system", content: `${STUDIO_SYSTEM}\n\n${contextText(draft.payload, o.imageModel, imageInfo ? imageInfo.vision : null, seen.skipped, product ?? null)}` }, ...history];
+  const messages: ChatMessage[] = [{ role: "system", content: [STUDIO_SYSTEM, draft.payload.brief ? BRIEF_SYSTEM : "", contextText(draft.payload, o.imageModel, imageInfo ? imageInfo.vision : null, seen.skipped, product ?? null)].filter(Boolean).join("\n\n") }, ...history];
 
   let textCost = 0, imageCost = 0, mockups = 0, listing = false; // mockup costs are saved with each picture; the writing calls are saved at the end
   const madeKeys: string[] = [];

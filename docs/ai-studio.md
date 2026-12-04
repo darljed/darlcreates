@@ -1,10 +1,27 @@
 # Product studio (AI)
 
 > Last updated: 2026-11-23
+> Pivoted 2026-12-04: a new product starts from a brief form; the chat remains for refinements.
 
 Admin tools that use AI models. Today: **AI settings** (provider keys and model choices) and the **studio chat** (a marketing partner you
 talk to, that drafts a product page and mockups from your 3MF/STL and photos of the real print). The **agent** (a chat on every admin page that
 proposes changes for your approval) is documented in [ai-agent.md](./ai-agent.md); it reuses the same settings and the `ai_drafts` table.
+
+## The brief flow (new products)
+
+A new product no longer starts in a blank chat. The studio's entry screen is a brief form (name, a short description,
+1-6 photos of the real print, optional category, image-model picker). **Build the marketing package** runs in steps the
+browser drives one by one, so the owner watches a checklist move instead of waiting on one silent call:
+
+1. `studioBriefAction` creates the draft with the structured brief and the owner's first message, then runs the listing
+   pass with the brief-mode system lines (a complete `propose_listing`, no mockups).
+2. `studioMockupAction` makes one mockup per call — cover (the name overlaid), studio, lifestyle — each recorded with
+   its own chat line, each returning the fresh snapshot.
+3. The review screen is a storefront-style **posting preview** rendered live from the draft (`posting-preview.tsx`,
+   cover first), above the editable listing, the pictures panel and "Create the product".
+
+The chat stays live throughout; messages sent while the package builds run after it finishes. Once the product is
+created, the studio continues exactly as before (designs/options approval cards, AI images tab).
 
 ## The rule
 The AI only ever *drafts*. Nothing it makes reaches the shop until a person presses **Approve**, and even then the product is created
