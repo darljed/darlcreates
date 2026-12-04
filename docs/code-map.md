@@ -8,6 +8,7 @@ Linked docs: env vars → [configuration.md](./configuration.md) · tables → [
 ## Routes (`src/app`)
 
 Three surfaces share one root layout (`layout.tsx`: fonts, `<Toaster>`, metadata, brand icons).
+`src/instrumentation.ts` seeds the shop's defaults (colour inventory + designer services) once per server boot, so a fresh or cleaned database is usable immediately; failures are logged and never block the server.
 
 ### Storefront `(shop)` (public; `layout.tsx` adds the header and footer)
 
@@ -173,6 +174,7 @@ Rule: files marked **pure** or **service** use no `next/*`, so scripts and tests
 | `keychain/of-product.ts` | **Pure.** Finds the keychain option and a line's design on a product |
 | `keychain/server.ts` | **Service (server).** `checkKeychain`, `buildKeychainPrint` (3MF), `keychainSvgDataUri` |
 | `clicker/of-product.ts` | **Pure.** Finds the clicker option and a line's design on a product |
+| `seed-defaults.ts` | **Service.** Boot-time seeds for a fresh or cleaned database (src/instrumentation.ts calls it): the colour inventory from the default palette and the two designer services (clicker, name keychain) with the default settings; idempotent, never deletes |
 | `clicker/server.ts` | **Service (server).** `checkDesign`, `buildClickerPrint` (lays the base and keys out on the plate), `buildFitTest`, `designSvgDataUri`, font loading |
 | `name-mesh.ts` | **Pure.** Name slot schema, text → raised-letter mesh, printability checks, watertight test |
 | `like.ts` | Escapes `%` and `_` for SQL `LIKE` searches |
@@ -369,6 +371,7 @@ Run with `npx tsx scripts/<name>.ts`. Usage and what each test covers: [testing.
 |---|---|
 | `make-admin.ts` | Promote a user to admin by email |
 | `seed-keychain.ts` | Creates the name keychain designer product with default settings (idempotent), so `/keychain` works on a fresh database |
+| `seed-defaults.ts` | Same seeding as the boot hook, on demand (`npm run db:seed:defaults`), plus the cache revalidation a running app needs |
 | `seed-prod.ts` | Seed a fresh production DB (`TARGET_DATABASE_URL`): landing content, the clicker product, the owner as admin |
 | `seed.ts` | Sample catalog |
 | `seed-demo.ts` | Demo store: `seed`, `clear`, `status` (tagged, removable) |

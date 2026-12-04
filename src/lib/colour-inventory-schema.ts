@@ -4,7 +4,6 @@
  * nothing is filtered, so existing products keep working. Pure: the schema, the filter and the checks, no database.
  */
 import { z } from "zod";
-import { DEFAULT_PALETTE } from "./clicker/spec";
 import type { ProductOptionInput } from "./pricing";
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -24,9 +23,27 @@ export const colourInventorySchema = z
 export type InventoryColour = z.infer<typeof inventoryColourSchema>;
 export type ColourInventory = z.infer<typeof colourInventorySchema>;
 
-const DEFAULT_NAMES = ["White", "Black", "Red", "Orange", "Yellow", "Green", "Sky blue", "Blue", "Purple", "Pink", "Brown", "Grey"];
+/** The shop's default filament palette: every colour both designers can use — the clicker set plus the keychain extras
+ *  (soft pink, teal, gold), so nothing a designer can offer is ever refused for not being in stock. */
+const DEFAULT_COLOURS: { name: string; hex: string }[] = [
+  { name: "White", hex: "#f8fafc" },
+  { name: "Black", hex: "#111827" },
+  { name: "Pink", hex: "#ec4899" },
+  { name: "Soft pink", hex: "#f9a8d4" },
+  { name: "Red", hex: "#ef4444" },
+  { name: "Orange", hex: "#f97316" },
+  { name: "Yellow", hex: "#facc15" },
+  { name: "Green", hex: "#22c55e" },
+  { name: "Teal", hex: "#5eead4" },
+  { name: "Sky blue", hex: "#0ea5e9" },
+  { name: "Blue", hex: "#2563eb" },
+  { name: "Purple", hex: "#8b5cf6" },
+  { name: "Brown", hex: "#92400e" },
+  { name: "Grey", hex: "#9ca3af" },
+  { name: "Gold", hex: "#d4a017" },
+];
 /** What the editor starts from when the owner has not saved an inventory yet. */
-export const DEFAULT_INVENTORY: ColourInventory = { colours: DEFAULT_PALETTE.map((hex, i) => ({ name: DEFAULT_NAMES[i] ?? hex, hex })) };
+export const DEFAULT_INVENTORY: ColourInventory = { colours: DEFAULT_COLOURS };
 
 /** A stored inventory, or null when there is none or it is damaged (then nothing is filtered). */
 export function parseInventory(raw: unknown): ColourInventory | null {
