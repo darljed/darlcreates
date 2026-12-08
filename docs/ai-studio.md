@@ -22,6 +22,18 @@ browser drives one by one, so the owner watches a checklist move instead of wait
 
 The chat stays live throughout; messages sent while the package builds run after it finishes.
 
+**Suggested next steps.** Under the tab bar, the review column opens with a proactive panel: `studioReviewAction` derives
+the blocking steps from the draft's own state (a missing real photo, no 3D file, no price, missing SEO, unplaced
+pictures, an unpublished product, no colour designs) and lets the writing model add up to three of its own (JSON mode,
+filtered through the wording rules). One tap on a suggestion sends its message to the chat; the panel refreshes after
+every turn and on demand.
+
+**The studio is becoming the main product page.** Phase 1 (this change): publish / unpublish from the studio
+(`studioSetStatusAction` through `updateProductAction`, with the shop's current price shown until a new one is typed)
+and attaching/replacing the 3D file works in the chat for existing products too (`attachModelAction` re-detects the
+colour parts). The full product editor stays for costing, weight and the designer setup; deeper parity is tracked in
+the roadmap.
+
 **One layout for every chat.** New-product and existing-product chats share the same screen: the review column on the
 left (posting preview, listing, pictures, publish) and the chat on the right. What changes with a product is only what
 appears in the review column: the **Ready-made designs** panel (3D preview, presets) and the **AI images** gallery tab

@@ -1,19 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { aiDrafts, aiImages } from "@/db/schema";
+import { aiDrafts, aiImages, productOptions, productPresets, products } from "@/db/schema";
 import { requireAdmin } from "@/lib/session";
 import { deleteObject } from "@/lib/storage";
 import { KEY_PATTERNS } from "@/lib/uploads";
 import { centavosToPesos } from "@/lib/money";
 import { getProductById } from "@/lib/catalog";
-import { getAiPrefs } from "@/lib/ai/settings";
+import { getAiKey, getAiPrefs } from "@/lib/ai/settings";
 import { MAX_PHOTOS_PER_DRAFT, MODEL_ID, copySchema, descriptionOf, draftSchema, type DraftPayload } from "@/lib/ai/product-copy";
 import { addTurn, checkAttachments, findProductChat, loadDraft, makeDraftMockup, runStudio, snapshotOf, updateDraft, type Snapshot } from "@/lib/ai/studio";
 import { briefMessage } from "@/lib/ai/brief";
+import { deterministicSteps, REVIEW_SYSTEM, reviewSummary, suggestionsSchema, type Suggestion } from "@/lib/ai/next-steps";
+import { chat } from "@/lib/ai/providers";
+import { bannedWordInEmail } from "@/lib/email-templates";
 import { addPhotoAction, attachModelAction, createProductAction, updateProductAction } from "../products/actions";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -68,8 +71,11 @@ export async function studioSendAction(input: unknown): Promise<StudioResult> {
   } else {
     current = draftSchema.parse({});
   }
-  // an existing product's 3D file is its own: changing it re-detects the parts, which belongs in the product editor
-  if (modelKey && current.productId) return { ok: false, error: "This product already exists. Change its 3D file in the product editor (that also re-detects its parts).", snapshot: draftId ? await snapshotOrNull(draftId) : null };
+  // an existing product's 3D file can be replaced right here: attaching re-checks the file and re-detects its colour parts
+  if (modelKey && current.productId) {
+    const att = await attachModelAction({ productId: current.productId, key: modelKey });
+    if (!att.ok) return { ok: false, error: att.error, snapshot: draftId ? await snapshotOrNull(draftId) : null };
+  }
   const fresh = [...new Set(photoKeys)].filter((k) => !current.photoKeys.includes(k));
   if (current.photoKeys.length + fresh.length > MAX_PHOTOS_PER_DRAFT) return { ok: false, error: `A chat can hold ${MAX_PHOTOS_PER_DRAFT} photos. Use fewer.`, snapshot: draftId ? await snapshotOrNull(draftId) : null };
   const checked = await checkAttachments(fresh, modelKey);
@@ -147,6 +153,83 @@ export async function studioMockupAction(input: unknown): Promise<StudioResult<{
   const scene = p.data.scene === "studio" ? "hero" as const : p.data.scene;
   const r = await makeDraftMockup({ draftId: p.data.draftId, scene, direction: p.data.direction, imageModel: p.data.imageModel ?? prefs.imageModel, actorId: admin.id });
   return r.ok ? { ok: true, key: r.key, snapshot: r.snapshot } : { ok: false, error: r.error, snapshot: r.snapshot };
+}
+
+/**
+ * The proactive reviewer: what the "Suggested next steps" panel shows. The deterministic steps come from the draft's own
+ * state; the owner's writing model (JSON) may add up to three of its own, filtered through the shop's wording rules.
+ */
+export async function studioReviewAction(input: unknown): Promise<Result<{ suggestions: Suggestion[] }>> {
+  await requireAdmin();
+  const p = z.object({ draftId: uuid }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Invalid request." };
+  const draft = await loadDraft(p.data.draftId);
+  if (!draft || draft.status !== "draft") return { ok: false, error: "Draft not found." };
+
+  const pid = draft.payload.productId;
+  const ctx = { linked: Boolean(pid), stlKey: false, presets: 0, options: 0, status: "" };
+  if (pid) {
+    const [prod] = await db.select({ stlKey: products.stlKey, status: products.status }).from(products).where(eq(products.id, pid)).limit(1);
+    if (prod) {
+      ctx.stlKey = Boolean(prod.stlKey);
+      ctx.status = prod.status;
+      const [{ n: presets }] = (await db.select({ n: sql<number>`count(*)::int` }).from(productPresets).where(eq(productPresets.productId, pid))) as [{ n: number }];
+      const [{ n: options }] = (await db.select({ n: sql<number>`count(*)::int` }).from(productOptions).where(eq(productOptions.productId, pid))) as [{ n: number }];
+      ctx.presets = presets;
+      ctx.options = options;
+    }
+  }
+
+  const steps = deterministicSteps(draft.payload, ctx);
+  const prefs = await getAiPrefs();
+  const apiKey = await getAiKey(prefs.copyProvider);
+  if (prefs.copyModel && apiKey) {
+    const r = await chat({ provider: prefs.copyProvider, apiKey, model: prefs.copyModel, json: true, maxTokens: 500, messages: [
+      { role: "system", content: REVIEW_SYSTEM },
+      { role: "user", content: reviewSummary(draft.payload, ctx) },
+    ] });
+    if (r.ok) {
+      try {
+        const body = r.text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+        const start = body.indexOf("{"), end = body.lastIndexOf("}");
+        const parsed = suggestionsSchema.safeParse(JSON.parse(body.slice(start, end + 1)));
+        if (parsed.success) {
+          const seen = new Set(steps.map((s) => s.title.toLowerCase()));
+          for (const sg of parsed.data.suggestions) {
+            if (steps.length >= 4) break;
+            const word = bannedWordInEmail(`${sg.title}\n${sg.detail}`);
+            if (word || seen.has(sg.title.toLowerCase())) continue;
+            seen.add(sg.title.toLowerCase());
+            steps.push({ title: sg.title, detail: sg.detail, chat: sg.chat });
+          }
+        }
+      } catch { /* the review stays deterministic */ }
+    }
+  }
+  return { ok: true, suggestions: steps };
+}
+
+/** Publish / unpublish without leaving the studio (the full editor stays for costing, weight and the designer setup). */
+export async function studioSetStatusAction(input: unknown): Promise<Result> {
+  await requireAdmin();
+  const p = z.object({ productId: uuid, status: z.enum(["draft", "published", "archived"]) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Invalid request." };
+  const [prod] = await db.select().from(products).where(eq(products.id, p.data.productId)).limit(1);
+  if (!prod) return { ok: false, error: "Product not found." };
+  const r = await updateProductAction({
+    id: prod.id,
+    name: prod.name,
+    description: prod.description,
+    category: prod.category,
+    basePrice: String(centavosToPesos(prod.basePriceCents)),
+    status: p.data.status,
+    weightGrams: prod.weightGrams ?? "",
+  });
+  if (!r.ok) return r;
+  revalidatePath("/admin/ai");
+  revalidatePath("/admin/products");
+  revalidatePath("/products");
+  return { ok: true };
 }
 
 /** Delete a picture from the chat: a mockup or an uploaded photo. A picture already added to the product stays (remove it in the product editor). */

@@ -6,6 +6,8 @@
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
+import type { DraftPayload } from "../src/lib/ai/draft-types";
+import type { ReviewCtx } from "../src/lib/ai/next-steps";
 
 let failures = 0;
 const assert = (n: string, c: boolean, extra = "") => { if (!c) { failures++; console.error(`  ✗ ${n} ${extra}`); } else console.log(`  ✓ ${n}`); };
@@ -36,6 +38,22 @@ const assert = (n: string, c: boolean, extra = "") => { if (!c) { failures++; co
   assert("a draft saved before the brief existed still loads, with no brief", old.success && old.data.brief === null && old.data.chat.length === 0, JSON.stringify(old.success));
   const withBrief = d.draftSchema.parse({ brief: { name: "N", description: "D" } });
   assert("a brief round-trips through the draft payload and defaults its category", withBrief.brief?.name === "N" && withBrief.brief?.category === "");
+
+  console.log("next steps");
+  const ns = await import("../src/lib/ai/next-steps");
+  const blank: DraftPayload = d.draftSchema.parse({});
+  const linked: ReviewCtx = { linked: true, stlKey: false, presets: 0, options: 0, status: "draft" };
+  const fresh: ReviewCtx = { linked: false, stlKey: false, presets: 0, options: 0, status: "" };
+  const det = ns.deterministicSteps(blank, fresh);
+  assert("a blank brief asks for a photo and the 3D file, upload-only (no chat button)", det.length === 2 && det[0].title.includes("photo") && det[1].title.includes("3MF") && det.every((x) => x.chat === ""));
+  const listed = d.draftSchema.parse({ photoKeys: ["photos/a.png"], modelKey: "models/a.3mf", copy: { name: "Name", tagline: "", description: "x".repeat(30), highlights: ["aa", "bb"], tags: [], category: "cat", seoTitle: "", metaDescription: "" }, images: [{ key: "photos/ai-1.png", scene: "cover" as const, extra: "", model: "m" }] });
+  const det2 = ns.deterministicSteps(listed, fresh);
+  assert("with a listing: price first (chat-able), then SEO, then more highlights", det2[0].title === "Set a price" && det2[0].chat.length > 0 && det2.some((x) => x.title.includes("SEO")) && det2.some((x) => x.title.includes("highlights")), JSON.stringify(det2.map((x) => x.title)));
+  const det3 = ns.deterministicSteps(listed, linked);
+  assert("a linked draft points at designs and placing its pictures (blocking steps first)", det3.some((x) => x.title.includes("designs")) && det3.some((x) => x.title.includes("pictures")) && !det3.some((x) => x.title.includes("photo of the real")) && !det3.some((x) => x.title.includes("3D file")), JSON.stringify(det3.map((x) => x.title)));
+  assert("at most three steps", ns.deterministicSteps(listed, linked).length <= 3 && ns.deterministicSteps(blank, fresh).length <= 3);
+  assert("the reviewer's summary is factual and compact", ns.reviewSummary(listed, linked).includes("Listing proposed") && ns.reviewSummary(listed, linked).includes("mockups: 1 (cover)") && !ns.reviewSummary(blank, fresh).includes("Listing proposed"));
+  assert("the AI reviewer is held to the shop's wording rules", ns.REVIEW_SYSTEM.includes("never mention taxes") && ns.suggestionsSchema.safeParse({ suggestions: [{ title: "a", detail: "b" }] }).success);
 
   if (failures) { console.error(`${failures} failed`); process.exit(1); }
   console.log("all passed");

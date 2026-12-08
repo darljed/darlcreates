@@ -32,6 +32,7 @@ async function productPanel(id: string): Promise<StudioProduct | null> {
     id: p.id,
     name: p.name,
     status: p.status,
+    basePriceCents: p.basePriceCents,
     modelUrl: p.stlKey ? fileUrl(p.stlKey) : null,
     designModeLabel: `${DESIGN_MODE_LABEL[mode]}${mode !== p.designMode ? ` (set to "${p.designMode}", but no design can be shown yet)` : ""}.`,
     options: p.options,

@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Box, Check, ExternalLink, ImagePlus, Loader2, Send, Settings, Trash2, X } from "lucide-react";
+import { Box, Check, ExternalLink, ImagePlus, Loader2, RefreshCw, Send, Settings, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,10 +22,12 @@ import { StlViewer } from "@/components/three/stl-viewer-lazy";
 import { selectClass } from "@/components/workshop/estimator-helpers";
 import { Diff } from "@/components/ai/agent-dock";
 import { uploadToS3 } from "@/lib/upload-client";
+import { formatPHP } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { partColorsFor, wholeModelColor } from "@/lib/part-colors";
 import { MAX_IMAGES_PER_DRAFT, MAX_PHOTOS_PER_DRAFT, type ProductCopy } from "@/lib/ai/draft-types";
 import { BRIEF_MOCKUP_PLAN } from "@/lib/ai/brief";
+import type { Suggestion } from "@/lib/ai/next-steps";
 import type { ConfigSelection, ProductOptionInput } from "@/lib/pricing";
 import type { ModelInfo } from "@/lib/ai/providers";
 import type { ProposalView, Snapshot } from "@/lib/ai/studio";
@@ -33,7 +35,7 @@ import type { GalleryImage } from "@/lib/ai/image-studio";
 import { ImageGalleryPanel } from "@/components/ai/image-gallery";
 import { BriefForm } from "@/components/ai/brief-form";
 import { PostingPreview, type PreviewImage } from "@/components/ai/posting-preview";
-import { applyDraftAction, discardDraftAction, removeImageAction, saveDraftAction, studioBriefAction, studioMockupAction, studioSendAction, studioSnapshotAction } from "@/app/(admin)/admin/ai/actions";
+import { applyDraftAction, discardDraftAction, removeImageAction, saveDraftAction, studioBriefAction, studioMockupAction, studioReviewAction, studioSendAction, studioSetStatusAction, studioSnapshotAction } from "@/app/(admin)/admin/ai/actions";
 import { approveProposalAction, rejectProposalAction } from "@/app/(admin)/admin/agent/actions";
 import { useConfirm } from "@/components/confirm-provider";
 
@@ -43,6 +45,8 @@ export type StudioProduct = {
   id: string;
   name: string;
   status: string;
+  /** The price in the shop right now (integer centavos) — shown until the owner or the AI sets one. */
+  basePriceCents: number;
   modelUrl: string | null;
   designModeLabel: string;
   options: ProductOptionInput[];
@@ -81,6 +85,8 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
   const [cardBusy, setCardBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [sugBusy, setSugBusy] = useState(false);
   const [rightTab, setRightTab] = useState<"proposal" | "designs" | "images">("proposal");
   const photoInput = useRef<HTMLInputElement>(null);
   const modelInput = useRef<HTMLInputElement>(null);
@@ -211,12 +217,30 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
   };
   const discard = async () => { if (snap && (await confirm(linked ? { title: "Close this chat?", description: "The product keeps everything already applied. Mockups not added to it are deleted.", confirmLabel: "Close chat", destructive: true } : { title: "Discard this chat?", description: "The chat and its uploaded photos, 3D file and mockups are deleted.", confirmLabel: "Discard chat", destructive: true }))) run("discard", () => discardDraftAction({ draftId: snap.id }), (r) => { if (r.ok) router.push("/admin/ai"); else toast.error(r.error); }); };
 
+  /** Ask the studio what to do next (deterministic steps + the writing model's review). One small call per turn. */
+  async function refreshSuggestions() {
+    if (!snap || sugBusy || building || !ready.copy) return;
+    setSugBusy(true);
+    try {
+      const r = await studioReviewAction({ draftId: snap.id });
+      if (r.ok) setSuggestions(r.suggestions);
+    } finally {
+      setSugBusy(false);
+    }
+  }
+
   const turns = payload?.chat ?? [];
   // keep the newest message (or the "Working on it" line) in view; only the chat box scrolls, not the page
   useEffect(() => {
     const el = log.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [turns.length, busy, cardBusy]);
+  useEffect(() => {
+    // a tick, so the review runs after the turn settles (and several quick turns collapse into one)
+    const t = setTimeout(() => { void refreshSuggestions(); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snap?.id, turns.length, building, ready.copy]);
   const imageInfo = imageModels.find((m) => m.id === imageModel);
   const shown = product?.presets.find((d) => d.id === preview && d.available) ?? null;
   const partColors = useMemo(() => (product ? partColorsFor(product.options, shown?.selection ?? {}) : {}), [product, shown]);
@@ -306,7 +330,7 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
           {imageInfo && !imageInfo.vision && <p className="text-xs text-destructive">This image model cannot take your photo, so it cannot redraw your product.</p>}
           {!ready.imagesKey && <p className="text-xs text-destructive">Mockups need an OpenRouter key in <Link className="underline" href="/admin/ai/settings">AI settings</Link>.</p>}
         </div>
-        <p className="text-xs text-muted-foreground">Mockups are redrawn from your real photos with the image model in the message box; each one is labelled with its model, so you can switch and compare. {linked ? "The 3D file is changed in the product editor." : "The assistant cannot see inside a 3D file; it knows its size and colours."}</p>
+        <p className="text-xs text-muted-foreground">Mockups are redrawn from your real photos with the image model in the message box; each one is labelled with its model, so you can switch and compare. {linked ? "Attaching a new 3D file here replaces the product's file and re-detects its colour parts." : "The assistant cannot see inside a 3D file; it knows its size and colours."}</p>
       </div>
     </Panel>
   );
@@ -360,14 +384,35 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
   const publishPanel = (
     <Panel title={linked ? "Apply to the product" : "Create the product"} description={linked ? "Updates the listing (if one is proposed) and adds the ticked pictures. Designs and options are approved on their cards in the chat." : "Creates the product unpublished, with the 3D file (its colour parts are detected) and the ticked pictures. The chat then continues with designs and options."}>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1"><Label htmlFor="p">Price (₱)</Label><Input id="p" inputMode="decimal" className="w-32" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={linked ? "unchanged" : "e.g. 249"} /></div>
+        <div className="space-y-1"><Label htmlFor="p">Price (₱)</Label><Input id="p" inputMode="decimal" className="w-32" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={linked && product ? formatPHP(product.basePriceCents) : "e.g. 249"} title={linked ? "Leave empty to keep the current price" : undefined} /></div>
         <Button variant="outline" onClick={save} disabled={busy !== null || !hasCopy || !dirty}>Save edits</Button>
         <Button onClick={applyIt} disabled={busy !== null || !snap || (linked ? !hasCopy && newPictures.length === 0 : !hasCopy || !price.trim())}>
           {busy === "apply" ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Check className="mr-2 size-4" />}{linked ? "Apply to product" : "Create product"}
         </Button>
         {snap && <Button variant="ghost" onClick={discard} disabled={busy !== null}><Trash2 className="mr-2 size-4" />{linked ? "Close chat" : "Discard chat"}</Button>}
       </div>
+      {linked && product && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
+          <span className="text-xs font-semibold text-muted-foreground">Shop status:</span>
+          <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", product.status === "published" ? "bg-green-700/10 text-green-800" : "bg-amber-600/10 text-amber-800")}>{product.status}</span>
+          <Button
+            size="sm"
+            variant={product.status === "published" ? "outline" : "default"}
+            disabled={busy !== null}
+            title={product.status === "published" ? "Take it off the shop (it stays here as a draft)" : "Put it on the shop"}
+            onClick={() => run("status", () => studioSetStatusAction({ productId: linked, status: product.status === "published" ? "draft" : "published" }), (r) => {
+              if (!r.ok) return toast.error(r.error);
+              toast.success(product.status === "published" ? "Taken off the shop." : "Published to the shop.");
+              router.refresh();
+            })}
+          >
+            {busy === "status" ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : null}
+            {product.status === "published" ? "Unpublish" : "Publish to the shop"}
+          </Button>
+        </div>
+      )}
       {!linked && payload && !payload.modelKey && <p className="mt-2 text-xs text-amber-700">No 3D file is attached yet. The product will be created without one (and without designs).</p>}
+      {linked && product && !product.modelUrl && <p className="mt-2 text-xs text-amber-700">No 3D file on the product yet — attach one in the chat to enable the 3D viewer and colour designs.</p>}
     </Panel>
   );
 
@@ -380,6 +425,37 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
   for (const k of payload?.photoKeys ?? []) previewImages.push({ url: urls[k] ?? "", alt: "Real photo of the print", kind: "real", isCover: false });
   const coverAt = previewImages.findIndex((p) => p.isCover);
   if (coverAt > 0) previewImages.unshift(...previewImages.splice(coverAt, 1));
+
+  const suggestionsPanel = !building && snap && (
+    <Panel
+      title="Suggested next steps"
+      description="The studio reviews the posting and proposes what to do next. One tap asks the chat to do it."
+      actions={
+        <Button type="button" size="sm" variant="ghost" disabled={sugBusy || busy !== null} onClick={refreshSuggestions} title="Review the posting again">
+          {sugBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RefreshCw className="size-3.5" aria-hidden />}
+          Refresh
+        </Button>
+      }
+    >
+      {suggestions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{sugBusy ? "Reviewing the posting…" : "Nothing to suggest right now — ask the chat anything."}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {suggestions.map((sg, i) => (
+            <li key={`${sg.title}-${i}`} className="flex items-start justify-between gap-2 rounded-md border p-2">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden />{sg.title}</p>
+                <p className="text-xs text-muted-foreground">{sg.detail}</p>
+              </div>
+              {sg.chat && (
+                <Button size="sm" variant="outline" className="shrink-0" disabled={busy !== null} onClick={() => send(sg.chat)}>Ask</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
 
   const progressStrip = building && (
     <Panel title={`Building "${(payload?.brief?.name ?? copy.name) || "your product"}"`} description="Nothing is published — this is all a draft until you approve it.">
@@ -496,6 +572,7 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
             </>
           ) : (
             <>
+              {suggestionsPanel}
               {payload && (
                 <Panel title="The posting, as customers will see it" description={linked ? "The shop's product plus what this chat proposes. Updates live." : "Updates live as you edit or as the chat answers."}>
                   <PostingPreview
@@ -504,7 +581,7 @@ export function AiStudio({ current, productId, product, products, ready, imageMo
                     payload={payload}
                     images={previewImages}
                     shopName={shopName}
-                    pricePlaceholder={linked ? "as priced in the shop" : "price to set"}
+                    pricePlaceholder={linked && product ? formatPHP(product.basePriceCents) : "price to set"}
                     blurbPlaceholder={linked ? "No listing change proposed yet — the shop shows the product's current listing." : undefined}
                   />
                 </Panel>
