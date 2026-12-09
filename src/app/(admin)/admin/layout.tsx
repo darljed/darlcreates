@@ -38,7 +38,6 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       { href: "/admin/sales", label: "Off-site sales", icon: "sales" },
     ] },
     { label: "AI", items: [
-      { href: "/admin/ai", label: "Product studio", icon: "sparkles", exact: true },
       { href: "/admin/ai/settings", label: "AI settings", icon: "settings" },
     ] },
     { label: "People", items: [{ href: "/admin/users", label: "Users", icon: "users" }] },

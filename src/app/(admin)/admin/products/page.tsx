@@ -30,7 +30,7 @@ export default async function AdminProductsPage() {
         title="Products"
         actions={
           <Button asChild size="sm" className="bg-primary text-primary-foreground">
-            <Link href="/admin/products/new">
+            <Link href="/admin/ai">
               <Plus className="mr-1 size-4" /> New product
             </Link>
           </Button>
@@ -79,7 +79,7 @@ export default async function AdminProductsPage() {
                   )}
                 </Td>
                 <Td>
-                  <Link href={`/admin/products/${p.id}`} className="font-semibold hover:text-primary">
+                  <Link href={`/admin/ai?product=${p.id}`} title="Open in the Product studio" className="font-semibold hover:text-primary">
                     {p.name}
                   </Link>
                 </Td>
