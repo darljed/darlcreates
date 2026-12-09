@@ -15,6 +15,7 @@ import { productGallery, realPhotoCount } from "@/lib/ai/image-studio";
 import { DESIGN_MODE_LABEL, effectiveMode, resolvePresets } from "@/lib/presets";
 import { loadColourInventory } from "@/lib/site-content-store";
 import { fileUrl } from "@/lib/storage-url";
+import { BUSINESS } from "@/lib/business";
 
 export const metadata = { title: "Product studio · Admin" };
 export const instant = false;
@@ -31,6 +32,7 @@ async function productPanel(id: string): Promise<StudioProduct | null> {
     id: p.id,
     name: p.name,
     status: p.status,
+    basePriceCents: p.basePriceCents,
     modelUrl: p.stlKey ? fileUrl(p.stlKey) : null,
     designModeLabel: `${DESIGN_MODE_LABEL[mode]}${mode !== p.designMode ? ` (set to "${p.designMode}", but no design can be shown yet)` : ""}.`,
     options: p.options,
@@ -68,7 +70,7 @@ export default async function ProductStudioPage({ searchParams }: { searchParams
       {productId && !panel ? (
         <Panel title="This product cannot be used here"><p className="text-sm text-muted-foreground">It does not exist, or it is a clicker or keychain designer (those are set up in their own designer). <Link className="underline" href="/admin/ai">Start a new product</Link>.</p></Panel>
       ) : (
-        <AiStudio key={`${current?.id ?? "new"}:${productId ?? ""}`} current={current} productId={productId} product={panel} products={products} ready={{ copy: Boolean(prefs.copyModel), imagesKey: Boolean(orKey) }} imageModels={images.ok ? images.models : []} defaultImageModel={prefs.imageModel} chatModel={prefs.copyModel ? `${PROVIDER_LABEL[prefs.copyProvider]} / ${prefs.copyModel}` : null} gallery={gallery} realPhotoCount={photoCount} />
+        <AiStudio key={`${current?.id ?? "new"}:${productId ?? ""}`} current={current} productId={productId} product={panel} products={products} ready={{ copy: Boolean(prefs.copyModel), imagesKey: Boolean(orKey) }} imageModels={images.ok ? images.models : []} defaultImageModel={prefs.imageModel} chatModel={prefs.copyModel ? `${PROVIDER_LABEL[prefs.copyProvider]} / ${prefs.copyModel}` : null} gallery={gallery} realPhotoCount={photoCount} shopName={BUSINESS.name} />
       )}
       {recent.length > 0 && (
         <Panel title="Recent chats">

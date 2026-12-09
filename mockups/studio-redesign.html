@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Product studio redesign</title>
+<style>
+  :root {
+    --page:#F4F2EA; --card:#FFFFFF; --ink:#0D0F18; --primary:#0077A5; --tint:#E2EFF7;
+    --muted:#545C63; --border:#E3E2D9; --green:#1B7A3D; --greenbg:#E4F4E9; --amber:#92600A; --amberbg:#FDF3D7;
+  }
+  * { box-sizing:border-box; margin:0; }
+  body { font-family: var(--font-sans, 'Segoe UI', system-ui, sans-serif); color:var(--ink); padding:4px 2px 2px; }
+  .wrap { max-width:1120px; margin:0 auto; }
+  h1 { font-size:19px; font-weight:800; }
+  .sub { color:var(--muted); font-size:12.5px; margin:3px 0 8px; }
+  .scr { margin:12px 0 6px; font-size:11px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:var(--primary); }
+  .scr span { color:var(--muted); font-weight:600; text-transform:none; letter-spacing:0; }
+  .browser { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--card); box-shadow:0 1px 6px rgba(13,15,24,.05); }
+  .chrome { background:var(--tint); padding:6px 12px; display:flex; gap:8px; align-items:center; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#c3ccd2; }
+  .url { background:#fff; border:1px solid var(--border); border-radius:6px; font-size:10.5px; color:var(--muted); padding:2px 9px; }
+  .body { padding:10px; }
+  /* context bar */
+  .ctx { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--card); }
+  .back { font-size:12px; color:var(--muted); }
+  .ctx h2 { font-size:15px; font-weight:800; }
+  .badge { font-size:10px; font-weight:800; padding:3px 9px; border-radius:999px; }
+  .b-on { background:var(--greenbg); color:var(--green); }
+  .btn { display:inline-flex; align-items:center; gap:5px; border:0; border-radius:999px; padding:7px 14px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  .btn.primary { background:var(--primary); color:#fff; }
+  .btn.ghost { background:transparent; border:1px solid var(--border); color:var(--ink); font-weight:600; }
+  .btn.sm { padding:5px 11px; font-size:11px; }
+  /* next steps chips */
+  .chips { display:flex; gap:6px; margin-top:8px; overflow:hidden; }
+  .chip2 { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--border); background:var(--card); border-radius:999px; padding:5px 11px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .chip2 .spark { color:var(--primary); }
+  .chip2.more { color:var(--muted); }
+  /* grid */
+  .cols { display:grid; grid-template-columns:1.55fr 1fr; gap:10px; margin-top:10px; align-items:start; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); padding:0 2px; }
+  .tab { padding:7px 12px; font-size:12px; font-weight:700; color:var(--muted); border-bottom:2px solid transparent; }
+  .tab.here { color:var(--ink); border-bottom-color:var(--primary); }
+  .panel { border:1px solid var(--border); border-radius:10px; background:var(--card); margin-top:8px; }
+  .ph { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-bottom:1px solid var(--border); }
+  .ph b { font-size:12.5px; }
+  .ph .d { color:var(--muted); font-size:11px; }
+  .pb { padding:10px 12px; }
+  label.f { display:block; font-size:10px; font-weight:700; color:var(--muted); margin-bottom:3px; }
+  input.t, textarea.t { width:100%; border:1px solid var(--border); border-radius:7px; padding:6px 9px; font:inherit; font-size:12.5px; background:#fff; color:var(--ink); }
+  .hint { font-size:11px; color:var(--muted); }
+  /* media card */
+  .med { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .mi { position:relative; }
+  .mi .im { width:100%; aspect-ratio:1; border-radius:8px; border:1px solid var(--border); object-fit:cover; display:block; }
+  .mi .tagx { position:absolute; left:4px; bottom:4px; font-size:8.5px; font-weight:800; padding:2px 6px; border-radius:999px; }
+  .t-cov { background:var(--ink); color:#fff; }
+  .t-ai { background:var(--tint); color:#065A7A; }
+  .t-real { background:#fff; color:var(--muted); border:1px solid var(--border); }
+  .mi.add { display:grid; place-items:center; border:1.5px dashed #B9C6CE; border-radius:8px; aspect-ratio:1; color:#8fa0aa; font-size:18px; }
+  .mi .tools { position:absolute; top:4px; right:4px; display:flex; gap:3px; opacity:.9; }
+  .tools span { background:#fff; border:1px solid var(--border); border-radius:6px; font-size:8.5px; padding:2px 5px; color:var(--muted); font-weight:700; }
+  /* description rows */
+  .row { display:flex; gap:8px; }
+  .row > div { flex:1; }
+  .ai-ask { font-size:10px; color:var(--primary); font-weight:700; background:var(--tint); border:0; border-radius:999px; padding:3px 9px; }
+  /* pricing */
+  .price-row { display:flex; gap:8px; align-items:flex-end; }
+  .pr-in { width:130px; }
+  .marg { flex:1; border-left:3px solid var(--green); background:var(--greenbg); border-radius:8px; padding:6px 10px; font-size:11px; color:var(--green); font-weight:600; }
+  /* collapsible */
+  details.adv summary { cursor:pointer; list-style:none; font-size:11px; font-weight:700; color:var(--muted); padding:7px 0 0; }
+  /* right rail */
+  .rail { display:flex; flex-direction:column; gap:8px; position:sticky; top:8px; }
+  .st { display:flex; align-items:center; justify-content:space-between; padding:9px 12px; }
+  .st .btns { display:flex; gap:5px; }
+  .spend { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); padding:8px 12px; }
+  .chat { border:1px solid var(--border); border-radius:10px; background:var(--card); }
+  .chat .hh { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; border-bottom:1px solid var(--border); }
+  .chat .hh b { font-size:12.5px; }
+  .msgs { display:flex; flex-direction:column; gap:6px; padding:10px; max-height:240px; overflow:hidden; }
+  .m { max-width:88%; padding:6px 10px; border-radius:11px; font-size:11.5px; line-height:1.45; }
+  .m.user { align-self:flex-end; background:var(--primary); color:#fff; }
+  .m.ai { align-self:flex-start; background:var(--page); border:1px solid var(--border); }
+  .comp { border-top:1px solid var(--border); padding:8px 10px; display:flex; gap:6px; }
+  .comp input { flex:1; }
+  .send { background:var(--primary); color:#fff; border-radius:7px; width:30px; display:grid; place-items:center; font-size:12px; }
+  /* preview inside overview */
+  .pdp { display:grid; grid-template-columns:120px 1fr; gap:9px; }
+  .pd-img { width:120px; height:120px; border-radius:8px; border:1px solid var(--border); background:linear-gradient(135deg,#bae6fd,#0077A5); position:relative; }
+  .pd-img .cov { position:absolute; left:5px; bottom:5px; font-size:8px; font-weight:800; background:var(--ink); color:#fff; padding:2px 6px; border-radius:999px; }
+  .thumbs { display:flex; gap:4px; margin-top:5px; }
+  .thumbs div { width:30px; height:30px; border-radius:6px; border:1px solid var(--border); }
+  .pd-name { font-size:14px; font-weight:800; }
+  .pd-price { color:var(--primary); font-weight:800; font-size:13px; margin-top:1px; }
+  .pd-desc { font-size:10.5px; color:var(--muted); line-height:1.5; margin-top:3px; }
+  .pd-tags { display:flex; gap:4px; margin-top:5px; flex-wrap:wrap; }
+  .pd-tags span { background:var(--page); border:1px solid var(--border); border-radius:999px; padding:1px 8px; font-size:9px; font-weight:700; color:var(--muted); }
+  .viewlink { font-size:10px; color:var(--primary); font-weight:700; margin-top:6px; }
+  .note { margin-top:10px; background:var(--card); border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:8px; padding:9px 13px; font-size:11.5px; color:var(--muted); }
+  .note b { color:var(--ink); }
+  .refs { margin-top:8px; font-size:11px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Product studio — the calmer, Shopify-style layout</h1>
+  <p class="sub">Same single screen, reorganised: a context bar, one main column of cards with tabs, a sticky right rail. Every common field stays visible — no buried essentials.</p>
+
+  <div class="scr">The whole page · <span>product opened from the Products list</span></div>
+  <div class="browser">
+    <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">…/admin/ai?product=…</span></div>
+    <div class="body">
+      <!-- context bar -->
+      <div class="ctx">
+        <span class="back">← Products</span>
+        <h2>Pickleball Fidget Clicker Keychain</h2>
+        <span class="badge b-on">published</span>
+        <span style="margin-left:auto; display:flex; gap:6px;">
+          <button class="btn ghost sm">Save</button>
+          <button class="btn ghost sm">⋯</button>
+          <button class="btn primary sm">View in shop ↗</button>
+        </span>
+      </div>
+
+      <!-- next steps: slim chips -->
+      <div class="chips">
+        <span class="chip2"><span class="spark">✦</span> Suggested:</span>
+        <button class="chip2"><span class="spark">✦</span> Add 2 lifestyle mockups <b>Ask →</b></button>
+        <button class="chip2"><span class="spark">✦</span> Suggest 3 colour designs <b>Ask →</b></button>
+        <button class="chip2"><span class="spark">✦</span> Write the SEO bits <b>Ask →</b></button>
+        <span class="chip2 more">Show all · Refresh</span>
+      </div>
+
+      <div class="cols">
+        <!-- main column -->
+        <div>
+          <div class="tabs">
+            <span class="tab here">Overview</span>
+            <span class="tab">Media (7)</span>
+            <span class="tab">Designs</span>
+            <span class="tab">AI images</span>
+          </div>
+
+          <!-- preview card -->
+          <div class="panel">
+            <div class="ph"><b>The posting, as customers see it</b><span class="d">live — updates as you edit or chat</span></div>
+            <div class="pb">
+              <div class="pdp">
+                <div>
+                  <div class="pd-img"><span class="cov">cover</span></div>
+                  <div class="thumbs"><div></div><div style="background:linear-gradient(135deg,#f9a8d4,#ec4899)"></div><div style="border-style:dashed; display:grid; place-items:center; color:#B9C6CE;">+</div></div>
+                </div>
+                <div>
+                  <div class="pd-name">Pickleball Fidget Clicker Keychain</div>
+                  <div class="pd-price">₱249.00</div>
+                  <div class="pd-desc">A fidget clicker built like a tiny pickleball paddle — real keyboard-switch click, prints in two colours, takes your name or number on the cap.</div>
+                  <div class="pd-tags"><span>pickleball</span><span>fidget</span><span>keychain</span><span>gift</span></div>
+                  <div class="viewlink">Preview the full page ↗</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- media card -->
+          <div class="panel">
+            <div class="ph"><b>Media</b><span class="d">2 real photos · 5 AI mockups — tick what's on the product</span></div>
+            <div class="pb">
+              <div class="med">
+                <div class="mi"><div class="im" style="background:linear-gradient(135deg,#bae6fd,#0077A5)"></div><span class="tagx t-cov">cover</span><span class="tools"><span>eye</span><span>✎</span></span></div>
+                <div class="mi"><div class="im" style="background:linear-gradient(135deg,#f9a8d4,#ec4899)"></div><span class="tagx t-real">real</span><span class="tools"><span>eye</span><span>✎</span></span></div>
+                <div class="mi"><div class="im" style="background:linear-gradient(135deg,#fde68a,#f97316)"></div><span class="tagx t-ai">AI</span><span class="tools"><span>eye</span><span>⟳</span></span></div>
+                <div class="mi"><div class="im" style="background:linear-gradient(135deg,#ddd6fe,#8b5cf6)"></div><span class="tagx t-ai">AI</span><span class="tools"><span>eye</span><span>⟳</span></span></div>
+                <div class="mi"><div class="im" style="background:linear-gradient(135deg,#bbf7d0,#22c55e)"></div><span class="tagx t-ai">AI</span><span class="tools"><span>eye</span><span>⟳</span></span></div>
+                <div class="mi"><div class="im" style="background:linear-gradient(135deg,#e2e8f0,#64748b)"></div><span class="tagx t-real">real</span><span class="tools"><span>eye</span><span>✎</span></span></div>
+                <div class="mi add">+</div>
+              </div>
+              <p class="hint" style="margin-top:6px;">Per image: show/hide on the product · edit alt · regenerate (AI) · set as cover. Uploading here adds a real photo; the model picker sits in the card header.</p>
+            </div>
+          </div>
+
+          <!-- description card -->
+          <div class="panel">
+            <div class="ph"><b>Description</b><button class="ai-ask">✦ Improve with AI</button></div>
+            <div class="pb">
+              <div class="row" style="margin-bottom:7px;">
+                <div><label class="f">Name</label><input class="t" value="Pickleball Fidget Clicker Keychain" /></div>
+                <div><label class="f">Tagline</label><input class="t" value="Click it between points." /></div>
+              </div>
+              <label class="f">Description</label>
+              <textarea class="t" rows="2">A fidget clicker built like a tiny pickleball paddle — real keyboard-switch click, prints in two colours, takes your name or number on the cap.</textarea>
+              <details class="adv"><summary>Highlights · Tags · Search listing (SEO) ▾</summary>
+                <div class="row" style="margin-top:7px;">
+                  <div><label class="f">Highlights (one per line)</label><textarea class="t" rows="2">Real MX switch click
+Two-colour print</textarea></div>
+                  <div>
+                    <label class="f">Tags</label><input class="t" value="pickleball, fidget, keychain" />
+                    <label class="f" style="margin-top:6px;">Category</label><input class="t" value="fidget" />
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- pricing card -->
+          <div class="panel">
+            <div class="ph"><b>Pricing</b><span class="d">prices are in ₱, stored to the centavo</span></div>
+            <div class="pb">
+              <div class="price-row">
+                <div class="pr-in"><label class="f">Price</label><input class="t" placeholder="₱249.00 — unchanged" /></div>
+                <div class="marg">Cost from the workshop: ₱92 · margin 63% — healthy</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- right rail -->
+        <div class="rail">
+          <div class="panel" style="margin-top:0;">
+            <div class="st">
+              <div><b style="font-size:12.5px;">Status</b><div class="hint">Published · visible in the shop</div></div>
+              <span class="btns"><button class="btn ghost sm">Unpublish</button></span>
+            </div>
+            <div class="spend" style="border-top:1px solid var(--border);"><span>AI spend this chat</span><b style="color:var(--ink);">$0.11</b></div>
+          </div>
+
+          <div class="chat">
+            <div class="hh"><b>Assistant</b><span class="hint">live · suggests next steps</span></div>
+            <div class="msgs">
+              <div class="m user">Make the cover with the name in script font</div>
+              <div class="m ai">Regenerating the cover with the script overlay…</div>
+              <div class="m ai">Done — it's in Media, ticked off the product until you approve.</div>
+              <div class="m user">What about ₱199?</div>
+              <div class="m ai">₱199 keeps a 54% margin over the workshop cost. Set — the preview above shows it.</div>
+            </div>
+            <div class="comp"><input class="t" placeholder="Ask for any change…" /><span class="send">➤</span></div>
+          </div>
+
+          <div class="panel">
+            <div class="pb" style="font-size:10.5px; color:var(--muted); line-height:1.55;">
+              <b style="color:var(--ink);">3D file:</b> attached — the colour parts were re-detected. Replace it any time from the chat.<br />
+              <b style="color:var(--ink);">Full editor:</b> costing, weight, stock and the designer setup remain in the product editor ↗
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>Why this is calmer:</b> one context bar (name, status, actions) instead of a picker row; <b>suggestions become chips</b> instead of a stacked panel; the <b>tabs organise the work</b> (Overview → Media → Designs → AI images) so nothing competes for attention; description and pricing are <b>separate cards with AI assist buttons</b>; SEO/tags collapse into "more fields" — but nothing common is hidden (the Shopify lesson). The right rail holds status, spend and the chat, sticky while you scroll.
+  </div>
+  <div class="refs">References: Shopify's product editor (and its 2025-26 missteps: buried price/SKU fields, grey-on-gray — we keep everything visible and labelled), shadcn/ui dashboard blocks (page header + section cards), shadcn detail-page patterns (gallery + facts grid, status chips, tabs, Sheet for focused edits).</div>
+</div>
+</body>
+</html>

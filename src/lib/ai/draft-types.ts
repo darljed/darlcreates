@@ -18,8 +18,8 @@ export type ProductCopy = z.infer<typeof copySchema>;
 export const SCENES = ["hero", "lifestyle", "detail"] as const;
 export type Scene = (typeof SCENES)[number];
 export const SCENE_LABEL: Record<Scene, string> = { hero: "Hero (clean studio)", lifestyle: "In use (lifestyle)", detail: "Close-up detail" };
-/** A mockup may follow a preset scene or the owner's own words. */
-export const IMAGE_SCENES = [...SCENES, "custom"] as const;
+/** A mockup may follow a preset scene or the owner's own words. "cover" overlays the product's name (the shop thumbnail). */
+export const IMAGE_SCENES = [...SCENES, "cover", "custom"] as const;
 export const MAX_IMAGES_PER_DRAFT = 12;
 export const MAX_PHOTOS_PER_DRAFT = 6;
 /** Mockups one chat message may make (each is a paid call). */
@@ -59,5 +59,7 @@ export const draftSchema = z.object({
   productId: z.string().nullable().default(null),
   /** Picture keys already added to the product (never added twice, never deleted by the chat). */
   attached: z.array(z.string()).max(40).default([]),
+  /** The structured brief the product started from (the studio's entry form); null on older drafts and product chats. */
+  brief: z.object({ name: z.string().max(120), description: z.string().max(1000), category: z.string().max(40).default("") }).nullable().default(null),
 });
 export type DraftPayload = z.infer<typeof draftSchema>;
